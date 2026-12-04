@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "factor-table"
+version = "0.2.0"
+description = "Which factor of a compound LLM system matters: a table of effects from a judge and a human audit"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy", "pandas", "scipy"]
+
+[tool.setuptools]
+py-modules = ["factor_table"]

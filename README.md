@@ -1,4 +1,4 @@
-# factor-table
+# Deployment-side evals
 
 Which factor of a compound LLM system matters, from a judge and a human audit.
 

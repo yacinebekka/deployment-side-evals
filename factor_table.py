@@ -1,8 +1,8 @@
 """The Factor Table: which factor of a compound LLM system matters, from a judge and a human audit.
 
 A study is a grid of configurations run on the same tasks, a judge's score on every output, and human ratings on
-an audited sample of the tasks. This module turns it into the Factor Table of the paper "Which Factor Matters?
-A Table of Effects for Compound LLM Systems from a Judge and a Human Audit": one line per main effect and
+an audited sample of the tasks. This module turns it into the Factor Table of the paper "Which Factor of a
+Compound LLM System Matters? Deployment-Side Evals with a Judge and a Human Audit": one line per main effect and
 interaction, with the corrected effect, the judge alone, the judge's bias, shares, and tests.
 
     import factor_table as ft
@@ -20,7 +20,7 @@ interaction, with the corrected effect, the judge alone, the judge's bias, share
 | Estimate                | fit                                        | Sections 4.1 - 4.4 |
 | The table               | joint_tests, factor_table, format_table    | Sections 4.3, 4.5  |
 | Inside each category    | category_table                             | Sections 4.4, 4.5  |
-| Comparisons             | comparison, pairwise                       | Section 4.5        |
+| Comparisons             | planned, pairwise, comparison              | Sections 4.5, 4.6  |
 | Plan a study            | plan_inputs, variance, power, audit_size,  | Section 5          |
 |                         | budget, cost_factor, pilot_margin          |                    |
 
@@ -36,13 +36,18 @@ intervals are on the same scale: an interval excludes zero exactly when p_adj is
 | 5    | In which categories?                    | category_table                          | the categories of that row   |
 | 6    | Which levels differ inside a category?  | pairwise(..., category=)                | the pairs of that factor     |
 
-Outside this order: each factor as a whole (joint_tests), a comparison planned before the audit or chosen after
-looking at the ratings (comparison), and the judge's bias, whose raw p-value is a warning and whose adjusted
+Outside this order: each factor as a whole (joint_tests), a comparison planned before the audit (planned) or chosen
+after looking at the ratings (comparison), and the judge's bias, whose raw p-value is a warning and whose adjusted
 p-value supports a claim.
 
 Conventions. Scores are arrays with one line per task and one column per configuration, in the order of
 Grid.configs (the first factor varies slowest). A row with one contrast is reported in score units, first level
 minus second level. Requires numpy, pandas and scipy.
+
+When a test cannot be computed, its p-value is NaN and the shares are not shown: no more audited tasks than contrasts,
+or a contrast that does not vary over the audited tasks, as happens with pass/fail scores near the end of the scale.
+The column `nonzero` counts the audited tasks on which the contrasts of a test are not all zero. A joint test needs
+about ten of them per contrast to keep its level with pass/fail scores (Section 7.1).
 """
 from __future__ import annotations
 
@@ -53,9 +58,9 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["Factor", "Grid", "Study", "contrasts", "Estimate", "Fit", "fit", "multiplier", "f_test", "factor_table",
-           "joint_tests", "category_table", "format_table", "comparison", "pairwise",
+           "joint_tests", "category_table", "format_table", "planned", "comparison", "pairwise",
            "plan_inputs", "variance", "bias_variance", "power", "power_joint", "audit_size", "budget", "cost_factor", "pilot_margin"]
 
 
@@ -101,6 +106,7 @@ class Study:
     human: np.ndarray                            # (n_t, K) ratings, NaN on tasks outside the audit
     audited: np.ndarray                          # (n_t,) bool: is the task in the audit
     category: np.ndarray | None = None           # (n_t,) category of each task
+    scale: tuple[float, float] | None = None     # lowest and highest possible score, if every score is to be checked against them
 
     def __post_init__(self):
         n_t, K = self.human.shape
@@ -110,8 +116,12 @@ class Study:
                  "a judge needs a score on every task and configuration")
         _require(not np.isnan(self.human[self.audited]).any(), "an audited task must be rated on the full grid")
         _require(bool(np.isnan(self.human[~self.audited]).all()), "a task outside the audit has a rating")
-        _require(2 <= self.audited.sum() < n_t, "the audit needs at least two tasks and must leave some out")
+        _require(self.audited.sum() >= 2, "the audit needs at least two tasks")       # all the tasks may be rated, as in a pilot
         _require(self.category is None or np.shape(self.category) == (n_t,), "category needs one value per task")
+        if self.scale is not None:
+            low, high = self.scale
+            inside = lambda a: bool(((a >= low) & (a <= high)).all())
+            _require(inside(self.human[self.audited]) and all(inside(f) for f in self.judge.values()), "a score is outside the scale")
 
     def __repr__(self) -> str:
         grid = " x ".join(f"{f.name}({len(f.levels)})" for f in self.grid.factors)
@@ -165,6 +175,7 @@ class Estimate:
     n_a: int                # audited tasks
     n_t: int                # sampled tasks
     df: int                 # degrees of freedom of the t and F references
+    nonzero: np.ndarray | None = None     # (audited tasks, contrasts) bool: is the human contrast of the task not zero
 
     @property
     def bias(self) -> np.ndarray:
@@ -204,7 +215,7 @@ def _weights(xa: list, z: list, rows: dict) -> list:
         for g in range(len(z)):                               # all categories, with task t left out of its own
             num = sum(f[0] for f in full) - full[g][0] + loo[g][0]
             den = sum(f[1] for f in full) - full[g][1] + loo[g][1]
-            lam[g][:, cols] = np.divide(num, den, out=np.zeros_like(num), where=den > 0)[:, None]
+            lam[g][:, cols] = np.divide(num, den, out=np.zeros_like(num), where=den > 1e-12)[:, None]
     return lam
 
 
@@ -213,7 +224,11 @@ def fit(study: Study, judge: str) -> Fit:
 
     Without categories, the audit is taken as a simple random sample of the tasks.
     With categories, it is taken as drawn at random inside each category."""
-    C, rows = contrasts(study.grid)
+    return _fit(study, judge, *contrasts(study.grid))
+
+
+def _fit(study: Study, judge: str, C: np.ndarray, rows: dict[str, list[int]]) -> Fit:
+    """The estimator on any set of contrasts: those of the grid for the table, one column for a planned comparison."""
     x = study.judge[judge] @ C                                # (n_t, K - 1): one line per task
     n_t = len(x)
     labels = np.unique(study.category) if study.category is not None else [None]
@@ -229,7 +244,7 @@ def fit(study: Study, judge: str) -> Fit:
         effect = (zg + (1 - n / N) * lam * (x_rest - xg)).mean(0)              # display (2)
         eta = (zg - zg.mean(0)) - lam * (xg - xg.mean(0))                      # what the judge leaves unexplained
         tail = (1 - n / N) * _cov(eta) / n
-        parts.append(Estimate(effect, _cov(zg) / N + tail, x[m].mean(0), _cov(xg - zg) / N + tail, n, N, n - 1))
+        parts.append(Estimate(effect, _cov(zg) / N + tail, x[m].mean(0), _cov(xg - zg) / N + tail, n, N, n - 1, np.abs(zg) > 1e-12))
 
     p = np.array([e.n_t for e in parts]) / n_t                # share of each category among the sampled tasks
 
@@ -243,7 +258,7 @@ def fit(study: Study, judge: str) -> Fit:
     effect, V = pooled([e.effect for e in parts], [e.V for e in parts])
     _, V_bias = pooled([e.bias for e in parts], [e.V_bias for e in parts])
     n_a = sum(e.n_a for e in parts)
-    average = Estimate(effect, V, x.mean(0), V_bias, n_a, n_t, n_a - len(parts))
+    average = Estimate(effect, V, x.mean(0), V_bias, n_a, n_t, n_a - len(parts), np.vstack([e.nonzero for e in parts]))
     by_category = dict(zip(map(str, labels), parts)) if study.category is not None else {}
     return Fit(study.grid, C, rows, average, by_category)
 
@@ -263,10 +278,21 @@ def multiplier(e: Estimate, level: float = 0.95, tests: int | str = 1) -> float:
     return float(stats.t.ppf(1 - (1 - level) / (2 * tests), e.df))
 
 
+def _invertible(V: np.ndarray) -> bool:
+    """Can this covariance be inverted? Not when a contrast does not vary over the audited tasks, or repeats another."""
+    s = np.sqrt(np.diag(V))
+    if not np.isfinite(V).all() or (s <= 0).any():
+        return False
+    return bool(np.linalg.cond(V / np.outer(s, s)) < 1e10)
+
+
 def f_test(e: Estimate, cols: list[int], bias: bool = False) -> tuple[float, float]:
-    """F statistic and p-value of "these contrasts are all zero" (Section 4.5); bias=True tests the judge's bias."""
+    """F statistic and p-value of "these contrasts are all zero" (Section 4.5); bias=True tests the judge's bias.
+    (nan, nan) when the test cannot be computed: no more audited tasks than contrasts, or a covariance that cannot be inverted."""
     b, V = (e.bias, e.V_bias) if bias else (e.effect, e.V)
     b, V, d, n = b[cols], V[np.ix_(cols, cols)], len(cols), e.df + 1
+    if n <= d or not _invertible(V):
+        return float("nan"), float("nan")
     F = (n - d) / (d * (n - 1)) * b @ np.linalg.solve(V, b)
     return float(F), float(stats.f.sf(F, d, n - d))
 
@@ -278,13 +304,13 @@ def f_test(e: Estimate, cols: list[int], bias: bool = False) -> tuple[float, flo
 # contrast opposes. Rows with several contrasts have a test and a share; pairwise compares their levels.
 # ---------------------------------------------------------------------------------------------------------------
 COLUMNS = ["contrasts", "effect", "low", "high", "p", "p_adj", "judge_alone", "bias", "bias_low", "bias_high", "p_bias", "p_bias_adj",
-           "share", "share_judge", "share_by_cat", "p_by_cat", "p_by_cat_adj"]
+           "share", "share_judge", "share_by_cat", "p_by_cat", "p_by_cat_adj", "nonzero"]
 
 
 def _line(e: Estimate, cols: list[int], K: int, level: float, tests: int) -> dict:
     """One row of the table from a set of estimates, read in a family of `tests` tests: its test, the test of the
     judge's bias and, with one contrast, the effect and the bias in score units."""
-    line = {"contrasts": len(cols)}
+    line = {"contrasts": len(cols), "nonzero": int(e.nonzero[:, cols].any(1).sum())}
     if len(cols) == 1:
         i, k = cols[0], 2 / np.sqrt(K)
         eff, se, b, se_b = e.effect[i], np.sqrt(e.V[i, i]), e.bias[i], np.sqrt(e.V_bias[i, i])
@@ -293,7 +319,7 @@ def _line(e: Estimate, cols: list[int], K: int, level: float, tests: int) -> dic
                     bias=k * b, bias_low=k * (b - q_one * se_b), bias_high=k * (b + q_one * se_b))    # the bias keeps an ordinary interval
     for name, bias in (("p", False), ("p_bias", True)):
         p = f_test(e, cols, bias)[1]
-        line[name], line[name + "_adj"] = p, min(1.0, p * tests)
+        line[name], line[name + "_adj"] = p, float(np.minimum(1.0, p * tests))
     return line
 
 
@@ -307,6 +333,9 @@ def _dependence_on_category(fit: Fit) -> pd.DataFrame:
         sub, d = np.ix_(c, c), len(c)
         tr = np.array([np.trace(e.V[sub]) for e in E])
         ss = sum(p[g] * (((e.effect[c] - avg.effect[c]) ** 2).sum() - (1 - 2 * p[g]) * tr[g] - p ** 2 @ tr) for g, e in enumerate(E))
+        if any(e.n_a <= d + 2 or not _invertible(e.V[sub]) for e in E):       # the test needs n_ag > d_S + 2 in every category
+            out[row] = {"ss": ss, "p": float("nan")}
+            continue
         P = [np.linalg.inv(e.V[sub]) for e in E]
         centre = np.linalg.solve(sum(P), sum(Pg @ e.effect[c] for Pg, e in zip(P, E)))       # precision-weighted mean
         Q = sum((e.n_a - d - 2) / (e.n_a - 1) * (e.effect[c] - centre) @ Pg @ (e.effect[c] - centre) for Pg, e in zip(P, E))
@@ -323,33 +352,37 @@ def factor_table(fit: Fit, level: float = 0.95, gate: float = 0.05) -> pd.DataFr
     bias, bias_low, bias_high judge alone minus corrected, with an ordinary interval
     p_bias, p_bias_adj        test of the judge's bias: raw as a warning, adjusted to claim it
     share                     the row's part of the differences between configurations, shown if the joint test rejects at `gate`
+                              and at least one row has a positive estimate
     share_judge               the same from the judge alone (without categories)
     share_by_cat              how much the row depends on the category (with categories)
-    p_by_cat, p_by_cat_adj    test that the row is the same in every category"""
+    p_by_cat, p_by_cat_adj    test that the row is the same in every category
+    nonzero                   audited tasks on which the contrasts of the row are not all zero"""
     e, rows = fit.average, fit.rows
     t = pd.DataFrame.from_dict({row: _line(e, c, fit.grid.K, level, len(rows)) for row, c in rows.items()}, orient="index")
     ss = pd.Series({row: (e.effect[c] ** 2).sum() - np.trace(e.V[np.ix_(c, c)]) for row, c in rows.items()}).clip(lower=0)   # display (5), floored
     if fit.by_category:
         dep = _dependence_on_category(fit)
         total = ss.sum() + dep["ss"].clip(lower=0).sum()
+        total = total if total > 0 else np.nan
         t["share"], t["share_by_cat"] = ss / total, dep["ss"].clip(lower=0) / total
         t["p_by_cat"], t["p_by_cat_adj"] = dep["p"], (dep["p"] * len(rows)).clip(upper=1)
     else:
         ss_judge = pd.Series({row: (e.judge[c] ** 2).sum() for row, c in rows.items()})
-        t["share"], t["share_judge"] = ss / ss.sum(), ss_judge / ss_judge.sum()
-    if f_test(e, list(range(len(e.effect))))[1] >= gate:      # the configurations are not shown to differ
+        t["share"], t["share_judge"] = ss / (ss.sum() if ss.sum() > 0 else np.nan), ss_judge / ss_judge.sum()
+    if not f_test(e, list(range(len(e.effect))))[1] < gate:   # the configurations are not shown to differ, or the test cannot be computed
         t[[c for c in t if c.startswith("share")]] = np.nan
     return t.reindex(columns=[c for c in COLUMNS if c in t])
 
 
 def joint_tests(fit: Fit) -> pd.DataFrame:
     """Do the configurations differ at all? And each factor as a whole (its main effect and all its interactions),
-    read as a family over the factors (Section 4.5)."""
+    read as a family over the factors (Section 4.5). nonzero: audited tasks on which the tested contrasts are not all zero."""
     e, factors = fit.average, fit.grid.factors
     lines = {"all configurations": (list(range(len(e.effect))), 1)}
     for f in factors:
         lines[f"factor: {f.name}"] = ([i for row, c in fit.rows.items() if f.name in row.split(" x ") for i in c], len(factors))
-    out = {name: {"contrasts": len(c), "F": f_test(e, c)[0], "p": f_test(e, c)[1], "p_adj": min(1.0, f_test(e, c)[1] * tests)}
+    out = {name: {"contrasts": len(c), "F": f_test(e, c)[0], "p": f_test(e, c)[1], "p_adj": float(np.minimum(1.0, f_test(e, c)[1] * tests)),
+            "nonzero": int(e.nonzero[:, c].any(1).sum())}
            for name, (c, tests) in lines.items()}
     return pd.DataFrame.from_dict(out, orient="index")
 
@@ -385,12 +418,36 @@ def format_table(table: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------------------------------------------
 # 6. Comparisons (Section 4.5)
 #
-# Any comparison between configurations is a vector of K weights that sum to zero. `tests` says how it was chosen:
-# 1 for a single comparison fixed before the audit, the number planned when there are several, "any" for one chosen
-# after looking at the ratings. With `category`, the comparison is read inside that category.
+# Any comparison between configurations is a vector of K weights that sum to zero.
+# planned: a comparison fixed before the audit. It is estimated as a row of its own, with its own weight for the
+#          judge, so display (6) is its variance and the plan made for it holds. `tests` is the number of planned
+#          comparisons.
+# comparison: a comparison read from the table, with the weights of the rows it involves. pairwise uses it for the
+#          levels of a factor, and tests="any" covers one chosen after looking at the ratings. Its interval is valid
+#          as well. Its variance can be below or above display (6) when the judge is not equally good on all the rows.
+# With `category`, the comparison is read inside that category.
 # ---------------------------------------------------------------------------------------------------------------
+def planned(study: Study, judge: str, weights, level: float = 0.95, tests: int = 1, category: str | None = None) -> pd.Series:
+    """A comparison fixed before the audit, in the units of its weights, with a weight of its own (Sections 4.5 and 4.6).
+
+    effect, low, high, p, p_adj   corrected comparison, its interval in a family of `tests` planned comparisons, its test
+    judge_alone                   what the judge alone would report
+    bias, bias_low, bias_high     judge alone minus corrected, with an ordinary interval"""
+    w = np.asarray(weights, dtype=float)
+    _require(w.shape == (study.grid.K,) and abs(w.sum()) < 1e-9 and bool(np.any(w != 0)), "one weight per configuration, summing to zero")
+    norm = np.linalg.norm(w)
+    result = _fit(study, judge, (w / norm)[:, None], {"comparison": [0]})
+    e = result.average if category is None else result.by_category[str(category)]
+    est, se, bias, se_bias = norm * e.effect[0], norm * np.sqrt(e.V[0, 0]), norm * e.bias[0], norm * np.sqrt(e.V_bias[0, 0])
+    q, q_one = multiplier(e, level, tests), multiplier(e, level)
+    p = float(2 * stats.t.sf(abs(est) / se, e.df)) if se > 0 else float("nan")
+    return pd.Series({"effect": est, "low": est - q * se, "high": est + q * se, "p": p, "p_adj": float(np.minimum(1.0, p * tests)),
+                      "judge_alone": norm * e.judge[0], "bias": bias, "bias_low": bias - q_one * se_bias, "bias_high": bias + q_one * se_bias})
+
+
 def comparison(fit: Fit, weights, level: float = 0.95, tests: int | str = 1, category: str | None = None) -> pd.Series:
-    """A comparison between configurations, in the units of its weights (Section 4.5), on average or inside a category."""
+    """A comparison between configurations read from the table, in the units of its weights (Section 4.5), on average
+    or inside a category. It uses the weights of the rows it involves. For a comparison fixed before the audit, use planned."""
     w = np.asarray(weights, dtype=float)
     _require(len(w) == fit.grid.K and abs(w.sum()) < 1e-9, "one weight per configuration, summing to zero")
     e = fit.average if category is None else fit.by_category[category]
@@ -426,7 +483,9 @@ def plan_inputs(study: Study, judge: str, weights=None) -> pd.DataFrame:
     sd      standard deviation across tasks of the human contrast
     rho     correlation of the judge's contrast with the human one
     sd_gap  standard deviation of the judge's contrast minus the human one, for the test of the judge's bias
-    With categories, the three are measured inside the categories."""
+    residual  variance that the judge leaves unexplained, R: the mean square of the residuals of the human contrast on the judge's
+    kurtosis  kurtosis of those residuals, 3 for a normal variable; pilot_margin takes it
+    With categories, all are measured inside the categories."""
     if weights is None:
         C, rows = contrasts(study.grid)
         names = [row for row, c in rows.items() if len(c) == 1]
@@ -441,8 +500,13 @@ def plan_inputs(study: Study, judge: str, weights=None) -> pd.DataFrame:
         z[groups == g] -= z[groups == g].mean(0)
         x[groups == g] -= x[groups == g].mean(0)
     df = len(z) - len(np.unique(groups))
-    return pd.DataFrame({"sd": np.sqrt((z ** 2).sum(0) / df), "rho": (z * x).sum(0) / np.sqrt((z ** 2).sum(0) * (x ** 2).sum(0)),
-                         "sd_gap": np.sqrt(((x - z) ** 2).sum(0) / df)}, index=names)
+    sxx = (x ** 2).sum(0)
+    r = z - x * np.divide((z * x).sum(0), sxx, out=np.zeros_like(sxx), where=sxx > 1e-12)       # residuals of the human contrast on the judge's
+    m2 = (r ** 2).mean(0)
+    scale = np.sqrt((z ** 2).sum(0) * sxx)
+    return pd.DataFrame({"sd": np.sqrt((z ** 2).sum(0) / df), "rho": np.divide((z * x).sum(0), scale, out=np.zeros_like(scale), where=scale > 1e-12),
+                         "sd_gap": np.sqrt(((x - z) ** 2).sum(0) / df), "residual": (r ** 2).sum(0) / (df - 1),
+                         "kurtosis": np.divide((r ** 4).mean(0), m2 ** 2, out=np.full_like(m2, 3.0), where=m2 > 0)}, index=names)
 
 
 def _normal_multiplier(tests: int, level: float) -> float:
@@ -498,16 +562,24 @@ def budget(delta, sd, rho, cost_audit: float, cost_judge: float, power: float = 
     n_a, n_t           audited and judged tasks
     cost               cost_audit * n_a + cost_judge * n_t
     n_a_no_judge, cost_no_judge   the same target from ratings alone
-    factor             cost / cost_no_judge, display (9)"""
+    factor             cost / cost_no_judge, display (9)
+    When the judge does not pay for itself (factor of display (9) not below one), the plan is the audit alone: n_t = n_a, factor 1."""
     target = delta ** 2 / (_normal_multiplier(tests, level) + stats.norm.ppf(power)) ** 2
     ratio = cost_judge / cost_audit
+    if not cost_factor(rho, ratio) < 1:
+        alone = sd ** 2 / target
+        return pd.Series({"n_a": alone, "n_t": alone, "cost": cost_audit * alone, "n_a_no_judge": alone, "cost_no_judge": cost_audit * alone, "factor": 1.0})
     n_a = sd ** 2 / target * np.sqrt(1 - rho ** 2) * (np.sqrt(1 - rho ** 2) + rho * np.sqrt(ratio))
     n_t = n_a * rho / np.sqrt(1 - rho ** 2) / np.sqrt(ratio)
     return pd.Series({"n_a": n_a, "n_t": n_t, "cost": cost_audit * n_a + cost_judge * n_t, "n_a_no_judge": sd ** 2 / target,
                       "cost_no_judge": cost_audit * sd ** 2 / target, "factor": cost_factor(rho, ratio)})
 
 
-def pilot_margin(n0: int, confidence: float = 0.80) -> float:
-    """What to multiply a residual variance (1 - rho^2) sd^2 estimated on a pilot of n0 tasks by, so that the plan
-    reaches its target power in `confidence` of the pilots (Section 5.1)."""
-    return float((n0 - 2) / stats.chi2.ppf(1 - confidence, n0 - 2))
+def pilot_margin(n0: int, confidence: float = 0.80, kurtosis: float = 3.0) -> float:
+    """What to multiply the residual variance of a pilot of n0 tasks by (column `residual` of plan_inputs), so that the
+    plan reaches its target power in about `confidence` of the pilots (Section 5.1).
+
+    A variance estimated on task contrasts that are far from normal is noisier than a chi-square says. `kurtosis`, the
+    column of plan_inputs, shrinks the degrees of freedom to 2 (n0 - 2) / (kurtosis - 1). At 3 or below nothing changes."""
+    df = (n0 - 2) * min(1.0, 2.0 / (kurtosis - 1)) if kurtosis > 1 else n0 - 2
+    return float(df / stats.chi2.ppf(1 - confidence, df))

@@ -1,8 +1,8 @@
 """Simulation checks of the paper, run on the library (Appendix B).
 
-    python simulation_checks.py              every check, with the numbers of audits of the paper (several minutes)
-    python simulation_checks.py 0.1          a tenth of the audits, for a quick look
-    python simulation_checks.py 1 power      one check, by a word of its name
+    python sim_checks.py              every check, with the numbers of audits of the paper (several minutes)
+    python sim_checks.py 0.1          a tenth of the audits, for a quick look
+    python sim_checks.py 1 power      one check, by a word of its name
 
 Each check draws studies from a population whose truth is known, runs factor_table.py on them, and prints the figures
 that the paper quotes. A line starts with "ok" when the figure is where the theory puts it, within Monte Carlo error,
@@ -13,6 +13,10 @@ part common to the outputs of a task (variance 0.020), plus its own part (0.020)
 0.8, with an error common to the task (0.005) and its own (0.006), and may lean toward some configurations. One rater
 grades all the outputs of an audited task: a severity common to the task (0.0064), a preference for an output (0.0032)
 and noise (0.0132). Scores are centred near 0.6 and are not truncated.
+
+Pass/fail scores (checks 8 and 9). The same population, cut: a rating is 1 when the score above passes a threshold, and
+0 otherwise, and the same for the judge. The threshold is set by the share of outputs that pass at the centre of the
+scale: 60% for the middle of the scale, 90% to 99% for the top. The truth is then the pass rate of each configuration.
 """
 import sys
 
@@ -26,6 +30,8 @@ N_T = 1500
 S2_TASK, S2_OWN = 0.020, 0.020                                  # quality: common to the task, own to the output
 S2_SEVERITY, S2_PREFERENCE, S2_NOISE = 0.0064, 0.0032, 0.0132   # one rater per audited task
 SLOPE, S2_JUDGE_TASK, S2_JUDGE_OWN = 0.8, 0.005, 0.006          # the judge
+SD_RATING = np.sqrt(S2_TASK + S2_OWN + S2_SEVERITY + S2_PREFERENCE + S2_NOISE)                  # of one rating, and of one score of the judge
+SD_JUDGE = np.sqrt(SLOPE ** 2 * (S2_TASK + S2_OWN) + S2_JUDGE_TASK + S2_JUDGE_OWN)
 
 GRID_222 = ft.Grid((ft.Factor("model", ("large", "small")), ft.Factor("prompt", ("detailed", "short")), ft.Factor("retriever", ("bm25", "dense"))))
 GRID_332 = ft.Grid((ft.Factor("model", ("small", "medium", "large")), ft.Factor("prompt", ("short", "detailed", "few-shot")),
@@ -55,20 +61,31 @@ def leaning(grid: ft.Grid, size: float | None = None) -> np.ndarray:
     return (0.020 if size is None else size) * np.where(j == 0, 1, -1) if grid is GRID_222 else (0.032 if size is None else size) * (j == 2)
 
 
-def draw(grid: ft.Grid, theta, lean, n_a, rng, category=None) -> ft.Study:
+def pass_rates(theta, passing: float) -> np.ndarray:
+    """Share of the outputs of each configuration that the raters pass, when `passing` of them pass at the centre of the scale."""
+    return stats.norm.cdf((np.asarray(theta) - 0.60) / SD_RATING + stats.norm.ppf(passing))
+
+
+def draw(grid: ft.Grid, theta, lean, n_a, rng, category=None, own_error=S2_JUDGE_OWN, passing: float | None = None, n_t: int = N_T) -> ft.Study:
     """One study. theta: (K,) mean of each configuration, or (n_t, K) when it depends on the category of the task.
-    n_a: audited tasks, or one number per category (in the order of the sorted labels)."""
+    n_a: audited tasks, or one number per category (in the order of the sorted labels).
+    own_error: variance of the judge's own error on an output, one number or one per configuration.
+    passing: None for the scores as they are; a share for pass/fail scores (see pass_rates)."""
     K = grid.K
-    quality = theta + rng.normal(0, np.sqrt(S2_TASK), N_T)[:, None] + rng.normal(0, np.sqrt(S2_OWN), (N_T, K))
-    judge = SLOPE * quality + rng.normal(0, np.sqrt(S2_JUDGE_TASK), N_T)[:, None] + rng.normal(0, np.sqrt(S2_JUDGE_OWN), (N_T, K)) + lean
+    quality = theta + rng.normal(0, np.sqrt(S2_TASK), n_t)[:, None] + rng.normal(0, np.sqrt(S2_OWN), (n_t, K))
+    judge = SLOPE * quality + rng.normal(0, np.sqrt(S2_JUDGE_TASK), n_t)[:, None] + rng.normal(0, 1, (n_t, K)) * np.sqrt(own_error) + lean
     if category is None:
-        audit = rng.permutation(N_T)[:n_a]
+        audit = rng.permutation(n_t)[:n_a]
     else:
         audit = np.concatenate([rng.permutation(np.flatnonzero(category == g))[:n] for g, n in zip(np.unique(category), n_a)])
-    human = np.full((N_T, K), np.nan)
+    human = np.full((n_t, K), np.nan)
     human[audit] = (quality[audit] + rng.normal(0, np.sqrt(S2_SEVERITY), len(audit))[:, None]
                     + rng.normal(0, np.sqrt(S2_PREFERENCE), (len(audit), K)) + rng.normal(0, np.sqrt(S2_NOISE), (len(audit), K)))
-    audited = np.zeros(N_T, dtype=bool)
+    if passing is not None:
+        z = stats.norm.ppf(passing)
+        human[audit] = human[audit] > 0.60 - z * SD_RATING
+        judge = (judge > SLOPE * 0.60 - z * SD_JUDGE).astype(float)
+    audited = np.zeros(n_t, dtype=bool)
     audited[audit] = True
     return ft.Study(grid, {"judge": judge}, human, audited, category)
 
@@ -301,11 +318,11 @@ def power(scale: float) -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# 6. Plans made from a pilot (Section 5.1)
+# 6. Plans made from a pilot (Section 5.1): the arithmetic of the allowance, for residuals that are normal
 # ---------------------------------------------------------------------------------------------------------------
 def plans_from_a_pilot(scale: float) -> None:
     draws = max(2000, round(400_000 * scale))
-    print(f"\n6. Plans made from a pilot: Section 5.1 (target: 80% power for a row read off a band over seven rows; {draws} pilots per case)")
+    print(f"\n6. Plans made from a pilot, normal residuals: Section 5.1 (target: 80% power for a row read off a band over seven rows; {draws} pilots per case)")
     rng = np.random.default_rng([SEED, 6])
     q, z = stats.norm.ppf(1 - 0.05 / 14), stats.norm.ppf(0.80)
     for n0 in (20, 30, 50, 100):
@@ -338,7 +355,132 @@ def budget(scale: float) -> None:
     print(f"   a judge pays for itself when its correlation is above {2 * np.sqrt(0.01) / 1.01:.2f} at 1% of an audited task, {2 * np.sqrt(0.10) / 1.10:.2f} at 10%")
 
 
-CHECKS = [estimates_and_tests, test_of_a_factor, rows_by_category, arithmetic, power, plans_from_a_pilot, budget]
+# ---------------------------------------------------------------------------------------------------------------
+# 8. Pass/fail scores (Sections 4.5 and 7.1)
+# ---------------------------------------------------------------------------------------------------------------
+def pass_fail_scores(scale: float) -> None:
+    reps = max(20, round(2000 * scale))
+    grid = GRID_222
+    C, rows = ft.contrasts(grid)
+    d, everything = C.shape[1], list(range(C.shape[1]))
+    print(f"\n8. Pass/fail scores: Sections 4.5 and 7.1, 2 x 2 x 2 grid ({reps} audits per case, with effects and with none)")
+    print("   tasks that differ: audited tasks whose ratings are not the same on all the configurations (column nonzero of joint_tests), mean over the audits")
+    for passing, sizes in ((0.60, (50, 100, 200)), (0.90, (50, 100, 200)), (0.95, (100, 200, 400)), (0.97, (100, 200, 400, 800)), (0.99, (200, 400))):
+        beta = C.T @ pass_rates(truth(grid), passing)
+        no_effect = np.abs(beta) < 1e-12
+        for n_a in sizes:
+            rng = np.random.default_rng([SEED, 8, round(100 * passing), n_a])
+            differ, band, each, none, joint, missing = [], [], [], [], [], 0
+            for _ in range(reps):
+                study = draw(grid, truth(grid), 0.0, n_a, rng, passing=passing)
+                e = ft.fit(study, "judge").average
+                differ.append(e.nonzero.any(1).sum())
+                se = np.sqrt(np.diag(e.V))
+                t = np.divide(np.abs(e.effect - beta), se, out=np.where(np.isclose(e.effect, beta), 0.0, np.inf), where=se > 0)
+                t0 = np.divide(np.abs(e.effect), se, out=np.zeros(d), where=se > 0)
+                each.append(t <= ft.multiplier(e))
+                band.append((t <= ft.multiplier(e, tests=d)).all())
+                none.append((t0 > ft.multiplier(e))[no_effect])
+                flat = ft.fit(draw(grid, np.full(grid.K, 0.60), 0.0, n_a, rng, passing=passing), "judge").average      # no configuration differs
+                p = ft.f_test(flat, everything)[1]
+                missing += np.isnan(p)
+                if not np.isnan(p):
+                    joint.append(p < 0.05)
+            label = f"{100 * passing:.0f}% pass, {n_a} audited"
+            rate = 100 * np.mean(joint) if joint else float("nan")
+            print(f"   {label}: {np.mean(differ):.0f} tasks that differ ({np.mean(differ) / d:.1f} per contrast); intervals cover {100 * np.mean(each):.1f}%, "
+                  f"the band {100 * np.mean(band):.1f}%; a row with no effect is rejected in {100 * np.mean(none):.1f}%; "
+                  f"when nothing differs the joint test rejects in {rate:.1f}% (missing in {100 * missing / reps:.1f}%)")
+            expect(f"{label}: the band covers all the rows, %", 100 * np.mean(band), 95 - 4 * 100 * np.sqrt(0.05 * 0.95 / reps) - 0.5, 100)
+            expect(f"{label}: a row with no effect is rejected, %", 100 * np.mean(none), 0, 5 + 4 * 100 * np.sqrt(0.05 * 0.95 / (reps * no_effect.sum())) + 0.5)
+            if np.mean(differ) / d >= 10:
+                expect(f"{label}: the joint test rejects when nothing differs, %", rate, 0, 5 + 4 * 100 * np.sqrt(0.05 * 0.95 / reps) + 0.5)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 9. Pilots drawn from tasks (Section 5.1): the allowance with the kurtosis of the pilot
+# ---------------------------------------------------------------------------------------------------------------
+def pilots_from_tasks(scale: float) -> None:
+    pilots = max(200, round(4000 * scale))
+    grid = GRID_222
+    C, rows = ft.contrasts(grid)
+    q, z = stats.norm.ppf(1 - 0.05 / 14), stats.norm.ppf(0.80)
+    print(f"\n9. Pilots drawn from tasks: Section 5.1, the row of the model ({pilots} pilots per case; target: the plan reaches 80% power in 80% of pilots)")
+    for label, passing in (("scores as they are", None), ("pass/fail, 60% pass", 0.60), ("pass/fail, 90% pass", 0.90), ("pass/fail, 97% pass", 0.97)):
+        rng = np.random.default_rng([SEED, 9, 0 if passing is None else round(100 * passing)])
+        pool = draw(grid, truth(grid), leaning(grid), 200_000, rng, passing=passing, n_t=200_000)       # every task rated: the population of the pilots
+        true = ft.plan_inputs(pool, "judge").loc["model"]
+        print(f"   {label}: in the population, sd {true['sd']:.3f}, rho {true['rho']:.2f}, kurtosis of the residuals {true['kurtosis']:.1f}")
+        for n0 in (30, 50, 100):
+            names = ("the estimate as it is", "chi-square allowance", "allowance with the kurtosis", "the same asked at 90%")
+            ratio, allowance = [], []
+            for _ in range(pilots):
+                pick = rng.choice(200_000, n0, replace=False)
+                pilot = ft.Study(grid, {"judge": pool.judge["judge"][pick]}, pool.human[pick], np.ones(n0, dtype=bool))
+                seen = ft.plan_inputs(pilot, "judge").loc["model"]
+                margins = (1.0, ft.pilot_margin(n0), ft.pilot_margin(n0, kurtosis=seen["kurtosis"]), ft.pilot_margin(n0, 0.90, seen["kurtosis"]))
+                allowance.append(margins[2])
+                ratio.append([seen["residual"] * m / true["residual"] for m in margins])                # planned residual variance / the true one
+            ratio = np.array(ratio)
+            worst = stats.norm.cdf((q + z) * np.sqrt(np.quantile(ratio, 0.10, axis=0)) - q)             # the audit is proportional to the planned variance
+            print(f"      pilot of {n0:3d} tasks, target reached in % of pilots (power in the worst tenth): "
+                  + "; ".join(f"{name} {100 * np.mean(ratio[:, i] >= 1):.0f} ({100 * worst[i]:.0f})" for i, name in enumerate(names))
+                  + f"; median allowance with the kurtosis x {np.median(allowance):.2f}")
+            reached = {"chi-square allowance": ratio[:, 1]}
+            if passing is None:
+                expect(f"{label}, pilot of {n0}: the chi-square allowance reaches the target, % of pilots",
+                       100 * np.mean(np.array(reached["chi-square allowance"]) >= 1), *around(80, pilots, slack=1.0))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# 10. A comparison planned before the audit, when the judge is not equally good everywhere (Sections 4.5 and 5.2)
+# ---------------------------------------------------------------------------------------------------------------
+def planned_comparison(scale: float) -> None:
+    reps = max(20, round(3000 * scale))
+    grid = GRID_222
+    w = np.zeros(grid.K)
+    w[0], w[-1] = 1.0, -1.0                                                    # the first configuration against the last
+    theta = truth(grid)
+    prompt = np.where(levels(grid)[:, 1] == 0, 1.0, -1.0)
+    var_z = (w ** 2).sum() * (S2_OWN + S2_PREFERENCE + S2_NOISE)
+    cov = (w ** 2).sum() * SLOPE * S2_OWN
+    noisy = np.where(w != 0, S2_JUDGE_OWN, 10 * S2_JUDGE_OWN)                  # population A: own error of the judge, by configuration
+    whim = 0.020                                                               # population B: variance of the judge's preference for a prompt on a task
+    populations = (("A, the judge is precise on the two configurations compared and noisy on the six others",
+                    (w ** 2).sum() * SLOPE ** 2 * S2_OWN + (w ** 2 * noisy).sum()),
+                   ("B, on each task the judge prefers one of the two prompts, at random",
+                    (w ** 2).sum() * (SLOPE ** 2 * S2_OWN + S2_JUDGE_OWN) + (w @ prompt) ** 2 * whim))
+    print(f"\n10. A comparison planned before the audit: Sections 4.5 and 5.2 ({reps} audits per case; first configuration minus last)")
+    for label, var_x in populations:
+        sd, rho = np.sqrt(var_z), cov / np.sqrt(var_z * var_x)
+        print(f"   Population {label}: sd {sd:.3f}, rho {rho:.2f}")
+        for n_a in (100, 200):
+            rng = np.random.default_rng([SEED, 10, ord(label[0]), n_a])
+            own, read, covered, covered_read = [], [], [], []
+            for _ in range(reps):
+                if label[0] == "A":
+                    study = draw(grid, theta, 0.0, n_a, rng, own_error=noisy)
+                else:
+                    study = draw(grid, theta, rng.normal(0, np.sqrt(whim), (N_T, 1)) * prompt, n_a, rng)
+                a, b = ft.planned(study, "judge", w), ft.comparison(ft.fit(study, "judge"), w)
+                own.append(a["effect"])
+                read.append(b["effect"])
+                covered.append(a["low"] <= w @ theta <= a["high"])
+                covered_read.append(b["low"] <= w @ theta <= b["high"])
+            formula = np.sqrt(ft.variance(sd, rho, n_a, N_T))
+            print(f"      {n_a} audited: standard error by display (6) {formula:.4f}; planned, with its own weight {np.std(own, ddof=1):.4f}; "
+                  f"read from the table, with the weights of the rows {np.std(read, ddof=1):.4f} ({100 * (np.std(read, ddof=1) / np.std(own, ddof=1) - 1):+.0f}%); "
+                  f"without a judge {sd / np.sqrt(n_a):.4f}")
+            tag = f"{label[0]}, {n_a} audited"
+            expect(f"{tag}: standard error of the planned comparison / display (6)", np.std(own, ddof=1) / formula, 1 - 4 / np.sqrt(2 * reps) - 0.01, 1 + 4 / np.sqrt(2 * reps) + 0.03, digits=3)
+            expect(f"{tag}: the interval of the planned comparison covers, %", 100 * np.mean(covered), *around(95, reps))
+            expect(f"{tag}: the interval of the comparison read from the table covers, %", 100 * np.mean(covered_read), *around(95, reps))
+            expect(f"{tag}: the planned comparison has no bias, in standard errors", float(z_of(np.array(own)[:, None] - w @ theta)[0]), -4, 4)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+CHECKS = [estimates_and_tests, test_of_a_factor, rows_by_category, arithmetic, power, plans_from_a_pilot, budget,
+          pass_fail_scores, pilots_from_tasks, planned_comparison]
 
 if __name__ == "__main__":
     scale = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0

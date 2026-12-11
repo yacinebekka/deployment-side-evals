@@ -4,6 +4,8 @@ Which factor of a compound LLM system matters, from a judge and a human audit.
 
 A study is a grid of configurations run on the same tasks, a judge's score on every output, and human ratings on an audited sample of the tasks. `factor_table.py` turns it into the Factor Table of the paper *Which Factor of a Compound LLM System Matters? Deployment-Side Evals with a Judge and a Human Audit*: one line per main effect and interaction, with the corrected effect, the judge alone, the judge's bias, shares, and tests. It also holds the planning formulas of the paper: the audit needed for a power, and the split of a budget between judged and audited tasks.
 
+https://zenodo.org/records/24869690
+
 ## Install
 
 The library is one file. Copy `factor_table.py` next to your code, or install it from this folder:

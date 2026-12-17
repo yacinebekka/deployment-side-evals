@@ -66,6 +66,13 @@ def _warn_if_missing(tests: pd.Series, what: str) -> None:
         )
 
 
+def _nonzero(e: Estimate, cols: list[int]) -> int:
+    """The number of audited tasks on which these contrasts are not all zero."""
+    if e.nonzero is None:
+        raise FactorTableError("this Estimate does not record which contrasts are zero. Build it with fit")
+    return int(e.nonzero[:, cols].any(axis=1).sum())
+
+
 def _score_units(K: int) -> float:
     """What converts a unit-length contrast of a row with one contrast into "first level minus second".
 
@@ -80,7 +87,7 @@ def _line(e: Estimate, cols: list[int], K: int, level: float, tests: int) -> dic
     Every line gets its test and the test of the judge's bias. A line with one contrast also gets the effect
     and the bias in score units, with intervals: the effect's band uses the family's multiplier, the bias keeps
     an ordinary interval (its raw p-value is a warning, its adjusted p-value supports a claim)."""
-    line: dict[str, Any] = {"contrasts": len(cols), "nonzero": int(e.nonzero[:, cols].any(axis=1).sum())}
+    line: dict[str, Any] = {"contrasts": len(cols), "nonzero": _nonzero(e, cols)}
     if len(cols) == 1:
         i, units = cols[0], _score_units(K)
         effect, standard_error = e.effect[i], np.sqrt(e.V[i, i])
@@ -211,7 +218,7 @@ def joint_tests(fit: Fit) -> pd.DataFrame:
             "F": F,
             "p": p_value,
             "p_adj": adjust(p_value, tests),
-            "nonzero": int(e.nonzero[:, columns].any(axis=1).sum()),
+            "nonzero": _nonzero(e, columns),
         }
     table = pd.DataFrame.from_dict(out, orient="index")
     _warn_if_missing(table["p"], "joint_tests")

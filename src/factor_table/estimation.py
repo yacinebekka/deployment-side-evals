@@ -193,7 +193,7 @@ def _pool(parts: list[Estimate], judge_alone: FloatArray) -> Estimate:
         n_a=n_audited,
         n_t=n_tasks,
         df=n_audited - len(parts),
-        nonzero=np.vstack([p.nonzero for p in parts]),
+        nonzero=np.vstack([p.nonzero for p in parts if p.nonzero is not None]),
     )
 
 

@@ -170,10 +170,10 @@ def check_weights(weights: npt.ArrayLike, n_configs: int) -> np.ndarray:
 
 
 def find_category(by_category: Mapping[str, Any], category: Hashable) -> Any:
-    """The estimate of a category, by its label or by the text of its label."""
-    for key in (category, str(category)):
-        if key in by_category:
-            return by_category[key]
+    """The estimate of a category, by its label or by the text of its label (the keys are the text)."""
+    key = str(category)
+    if key in by_category:
+        return by_category[key]
     raise UnknownNameError(f"no category {category!r}. The categories are {list(by_category)}")
 
 

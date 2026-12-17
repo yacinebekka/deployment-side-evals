@@ -21,7 +21,7 @@ Example::
 from __future__ import annotations
 
 import itertools
-from collections.abc import Hashable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -107,7 +107,7 @@ class Grid:
         j = self.factor_index(factor)
         return np.array([config[j] for config in self.configs], dtype=object)
 
-    def config_index(self, config: Sequence[Hashable]) -> int:
+    def config_index(self, config: Sequence[str]) -> int:
         """The column of a configuration in the score arrays."""
         try:
             return self.configs.index(tuple(config))
@@ -148,7 +148,7 @@ def _row_contrasts(grid: Grid, members: tuple[int, ...]) -> FloatArray:
     Built factor by factor with a Kronecker product, in the order of the configurations: a factor of the row
     contributes its Helmert contrasts (differences between its levels), any other factor contributes a uniform
     average over its levels. The result has orthonormal columns."""
-    block = np.ones((1, 1))
+    block: np.ndarray = np.ones((1, 1))
     for j, n_levels in enumerate(grid.shape):
         if j in members:
             per_factor = helmert_basis(n_levels)

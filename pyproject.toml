@@ -92,6 +92,7 @@ ignore = [
 
 [tool.ruff.format]
 quote-style = "double"
+exclude = ["scripts/sim_checks.py"]   # the simulation script of Appendix B, kept as published
 
 # --------------------------------------------------------------------------------------------------------------
 [tool.mypy]

@@ -27,12 +27,12 @@ def test_below_five_audited_tasks_the_effect_is_the_audit_mean(n_audited: int) -
 
 
 def test_no_more_audited_tasks_than_contrasts_gives_nan_tests_and_a_warning() -> None:
-    s = study(THREE_BY_TWO, n_tasks=100, n_audited=2)       # 2 audited tasks: rows of 2 contrasts cannot be tested
+    s = study(THREE_BY_TWO, n_tasks=100, n_audited=2)  # 2 audited tasks: rows of 2 contrasts cannot be tested
     with pytest.warns(ft.DegenerateVarianceWarning, match="model, model x prompt"):
         table = ft.factor_table(ft.fit(s, "judge"))
     assert np.isnan(table.loc["model", "p"])
-    assert not np.isnan(table.loc["prompt", "p"])            # one contrast, two tasks: still a test
-    assert table[["share", "share_judge"]].isna().all().all()     # the joint test is missing, so no shares
+    assert not np.isnan(table.loc["prompt", "p"])  # one contrast, two tasks: still a test
+    assert table[["share", "share_judge"]].isna().all().all()  # the joint test is missing, so no shares
     with pytest.warns(ft.DegenerateVarianceWarning, match="all configurations"):
         ft.joint_tests(ft.fit(study(THREE_BY_TWO, n_tasks=100, n_audited=4), "judge"))
 
@@ -66,8 +66,11 @@ def test_only_the_degenerate_row_is_missing() -> None:
     judge, _ = scores(TWO_BY_TWO, 200)
     audited = audit_mask(200, 60)
     rng = np.random.default_rng(1)
-    by_model = rng.normal(size=(200, 1)) + np.where(TWO_BY_TWO.level_of("model") == "large", 0.3, 0.0) \
+    by_model = (
+        rng.normal(size=(200, 1))
+        + np.where(TWO_BY_TWO.level_of("model") == "large", 0.3, 0.0)
         + rng.normal(0, 0.1, (200, 1)) * (TWO_BY_TWO.level_of("model") == "large")
+    )
     s = _study(TWO_BY_TWO, judge, by_model, audited)
     with pytest.warns(ft.DegenerateVarianceWarning, match="prompt"):
         table = ft.factor_table(ft.fit(s, "judge"))
@@ -92,14 +95,19 @@ def test_a_constant_judge_falls_back_to_the_audit() -> None:
     z = human[audited] @ ft.contrasts(TWO_BY_TWO)[0]
     np.testing.assert_allclose(e.effect, z.mean(axis=0), rtol=1e-12)
     table = ft.factor_table(ft.fit(s, "judge"))
-    assert table["share_judge"].isna().all()       # the judge sees no difference at all
+    assert table["share_judge"].isna().all()  # the judge sees no difference at all
 
 
 def test_pass_fail_scores_near_the_top_of_the_scale() -> None:
     judge, human = scores(TWO_BY_TWO, 500)
     audited = audit_mask(500, 100)
-    s = _study(TWO_BY_TWO, (judge > np.quantile(judge, 0.03)).astype(float),
-               (human > np.quantile(human, 0.03)).astype(float), audited, scale=(0, 1))
+    s = _study(
+        TWO_BY_TWO,
+        (judge > np.quantile(judge, 0.03)).astype(float),
+        (human > np.quantile(human, 0.03)).astype(float),
+        audited,
+        scale=(0, 1),
+    )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ft.DegenerateVarianceWarning)
         table = ft.factor_table(ft.fit(s, "judge"))
@@ -116,7 +124,10 @@ def test_single_factor_designs(grid: ft.Grid) -> None:
     assert list(table.index) == [grid.factors[0].name]
     joint = ft.joint_tests(result)
     assert joint.loc["all configurations", "p"] == pytest.approx(joint.iloc[1]["p"])
-    assert len(ft.pairwise(result, grid.factors[0].name)) == len(grid.factors[0].levels) * (len(grid.factors[0].levels) - 1) // 2
+    assert (
+        len(ft.pairwise(result, grid.factors[0].name))
+        == len(grid.factors[0].levels) * (len(grid.factors[0].levels) - 1) // 2
+    )
 
 
 def test_pilot_with_categories() -> None:

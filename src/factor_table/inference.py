@@ -47,7 +47,9 @@ def multiplier(e: Estimate, level: float = 0.95, tests: int | Literal["any"] = 1
         d = len(e.effect)
         denominator_df = e.df + 1 - d
         if denominator_df < 1:
-            raise AuditMaskError(f"tests='any' needs more audited tasks than contrasts ({d}), the audit gives {e.df + 1}")
+            raise AuditMaskError(
+                f"tests='any' needs more audited tasks than contrasts ({d}), the audit gives {e.df + 1}"
+            )
         return float(np.sqrt(d * e.df / denominator_df * stats.f.ppf(level, d, denominator_df)))
     family = _check_tests(tests)
     return float(stats.t.ppf(1 - (1 - level) / (2 * family), e.df))
@@ -81,6 +83,6 @@ def f_test(e: Estimate, cols: Sequence[int], bias: bool = False) -> tuple[float,
     d, n = len(columns), e.df + 1
     if n <= d or not is_invertible(V):
         return float("nan"), float("nan")
-    hotelling = b @ np.linalg.solve(V, b)                 # T-squared: the estimates in units of their covariance
+    hotelling = b @ np.linalg.solve(V, b)  # T-squared: the estimates in units of their covariance
     F = (n - d) / (d * (n - 1)) * hotelling
     return float(F), float(stats.f.sf(F, d, n - d))

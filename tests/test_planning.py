@@ -11,7 +11,7 @@ from helpers import TWO_BY_TWO
 
 
 def _target(delta: float, tests: int = 1, power: float = 0.8) -> float:
-    return delta ** 2 / (stats.norm.ppf(1 - 0.05 / (2 * tests)) + stats.norm.ppf(power)) ** 2
+    return delta**2 / (stats.norm.ppf(1 - 0.05 / (2 * tests)) + stats.norm.ppf(power)) ** 2
 
 
 def test_variance_is_display_6() -> None:
@@ -37,7 +37,7 @@ def test_audit_size_is_infinite_when_judged_tasks_cannot_reach_the_target() -> N
 
 def test_audit_size_reaches_the_power_it_was_asked_for() -> None:
     sd, rho, n_t = 0.1, 0.6, 20000
-    n_a = float(ft.audit_size(0.01, sd, rho, n_t))          # large, so normal and t quantiles agree
+    n_a = float(ft.audit_size(0.01, sd, rho, n_t))  # large, so normal and t quantiles agree
     assert ft.power(0.01, ft.variance(sd, rho, n_a, n_t), n_a) == pytest.approx(0.80, abs=0.005)
 
 
@@ -49,10 +49,10 @@ def test_budget_is_the_cheapest_design() -> None:
         plan = ft.budget(delta, sd, rho, cost_audit, cost_judge, tests=tests)
 
         def cost(n_a: float, rho: float = rho, cost_audit: float = cost_audit, cost_judge: float = cost_judge) -> float:
-            n_t = rho ** 2 * sd ** 2 / (target - (1 - rho ** 2) * sd ** 2 / n_a)      # judged tasks reaching the target
+            n_t = rho**2 * sd**2 / (target - (1 - rho**2) * sd**2 / n_a)  # judged tasks reaching the target
             return cost_audit * n_a + cost_judge * n_t
 
-        search = optimize.minimize_scalar(cost, bounds=((1 - rho ** 2) * sd ** 2 / target * 1.0001, 1e7), method="bounded")
+        search = optimize.minimize_scalar(cost, bounds=((1 - rho**2) * sd**2 / target * 1.0001, 1e7), method="bounded")
         assert plan["cost"] == pytest.approx(search.fun, rel=1e-3)
         assert ft.variance(sd, rho, plan["n_a"], plan["n_t"]) == pytest.approx(target, rel=1e-9)
 
@@ -78,16 +78,16 @@ def test_cost_factor_break_even() -> None:
 
 
 def test_pilot_margin() -> None:
-    assert ft.pilot_margin(30) == pytest.approx(1.30, abs=0.005)            # the figure quoted in the README
+    assert ft.pilot_margin(30) == pytest.approx(1.30, abs=0.005)  # the figure quoted in the README
     assert ft.pilot_margin(30) > ft.pilot_margin(100) > ft.pilot_margin(10_000) > 1
-    assert ft.pilot_margin(10 ** 7) == pytest.approx(1.0, abs=1e-3)
-    assert ft.pilot_margin(30, kurtosis=2.0) == ft.pilot_margin(30)          # 3 or below changes nothing
+    assert ft.pilot_margin(10**7) == pytest.approx(1.0, abs=1e-3)
+    assert ft.pilot_margin(30, kurtosis=2.0) == ft.pilot_margin(30)  # 3 or below changes nothing
     assert ft.pilot_margin(30, kurtosis=6.0) > ft.pilot_margin(30)
 
 
 def test_power_joint_with_one_contrast_is_close_to_power() -> None:
     v = ft.variance(0.1, 0.5, 200, 2000)
-    assert ft.power_joint(0.02 ** 2, v, 1, 200) == pytest.approx(ft.power(0.02, v, 200), abs=0.01)
+    assert ft.power_joint(0.02**2, v, 1, 200) == pytest.approx(ft.power(0.02, v, 200), abs=0.01)
 
 
 def test_plan_inputs_recovers_a_known_correlation() -> None:
@@ -105,21 +105,24 @@ def test_plan_inputs_recovers_a_known_correlation() -> None:
     np.testing.assert_allclose(inputs["kurtosis"], 3.0, atol=0.15)
 
 
-@pytest.mark.parametrize(("call", "message"), [
-    (lambda: ft.variance(0.1, 1.2, 100, 1000), "between -1 and 1"),
-    (lambda: ft.variance(-0.1, 0.5, 100, 1000), "sd must be zero or positive"),
-    (lambda: ft.variance(0.1, 0.5, 0, 1000), "n_a must be positive"),
-    (lambda: ft.budget(0.02, 0.1, 1.0, 8.0, 0.08), "strictly between -1 and 1"),
-    (lambda: ft.budget(0.02, 0.1, 0.5, 8.0, 0.0), "cost_judge must be positive"),
-    (lambda: ft.budget(0.0, 0.1, 0.5, 8.0, 0.08), "delta must be non-zero"),
-    (lambda: ft.audit_size(0.02, 0.1, 0.5, power=80), "power must lie strictly between 0 and 1"),
-    (lambda: ft.audit_size(0.02, 0.1, 0.5, tests=0), "positive integer"),
-    (lambda: ft.power(0.02, 0.001, 1), "n_a must be at least 2"),
-    (lambda: ft.power_joint(0.01, 0.001, 3, 3), "exceed the number of contrasts"),
-    (lambda: ft.pilot_margin(2), "above 2"),
-    (lambda: ft.pilot_margin(30, confidence=1.5), "confidence"),
-    (lambda: ft.cost_factor(0.5, -0.1), "cost_ratio"),
-])
+@pytest.mark.parametrize(
+    ("call", "message"),
+    [
+        (lambda: ft.variance(0.1, 1.2, 100, 1000), "between -1 and 1"),
+        (lambda: ft.variance(-0.1, 0.5, 100, 1000), "sd must be zero or positive"),
+        (lambda: ft.variance(0.1, 0.5, 0, 1000), "n_a must be positive"),
+        (lambda: ft.budget(0.02, 0.1, 1.0, 8.0, 0.08), "strictly between -1 and 1"),
+        (lambda: ft.budget(0.02, 0.1, 0.5, 8.0, 0.0), "cost_judge must be positive"),
+        (lambda: ft.budget(0.0, 0.1, 0.5, 8.0, 0.08), "delta must be non-zero"),
+        (lambda: ft.audit_size(0.02, 0.1, 0.5, power=80), "power must lie strictly between 0 and 1"),
+        (lambda: ft.audit_size(0.02, 0.1, 0.5, tests=0), "positive integer"),
+        (lambda: ft.power(0.02, 0.001, 1), "n_a must be at least 2"),
+        (lambda: ft.power_joint(0.01, 0.001, 3, 3), "exceed the number of contrasts"),
+        (lambda: ft.pilot_margin(2), "above 2"),
+        (lambda: ft.pilot_margin(30, confidence=1.5), "confidence"),
+        (lambda: ft.cost_factor(0.5, -0.1), "cost_ratio"),
+    ],
+)
 def test_planning_inputs_are_checked(call: object, message: str) -> None:
     with pytest.raises(ft.PlanningInputError, match=message):
         call()  # type: ignore[operator]

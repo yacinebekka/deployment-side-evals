@@ -39,8 +39,14 @@ def _two_sided_p(estimate: float, standard_error: float, df: int) -> float:
     return float(2 * stats.t.sf(abs(estimate) / standard_error, df))
 
 
-def planned(study: Study, judge: str, weights: npt.ArrayLike, level: float = 0.95, tests: int = 1,
-            category: Hashable | None = None) -> pd.Series:
+def planned(
+    study: Study,
+    judge: str,
+    weights: npt.ArrayLike,
+    level: float = 0.95,
+    tests: int = 1,
+    category: Hashable | None = None,
+) -> pd.Series:
     """A comparison fixed before the audit, in the units of its weights (Sections 4.5 and 4.6).
 
     Returns a Series with
@@ -59,21 +65,28 @@ def planned(study: Study, judge: str, weights: npt.ArrayLike, level: float = 0.9
     bias, bias_standard_error = length * e.bias[0], length * np.sqrt(e.V_bias[0, 0])
     band, ordinary = multiplier(e, level, tests), multiplier(e, level)
     p_value = _two_sided_p(estimate, standard_error, e.df)
-    return pd.Series({
-        "effect": estimate,
-        "low": estimate - band * standard_error,
-        "high": estimate + band * standard_error,
-        "p": p_value,
-        "p_adj": adjust(p_value, tests),
-        "judge_alone": length * e.judge[0],
-        "bias": bias,
-        "bias_low": bias - ordinary * bias_standard_error,
-        "bias_high": bias + ordinary * bias_standard_error,
-    })
+    return pd.Series(
+        {
+            "effect": estimate,
+            "low": estimate - band * standard_error,
+            "high": estimate + band * standard_error,
+            "p": p_value,
+            "p_adj": adjust(p_value, tests),
+            "judge_alone": length * e.judge[0],
+            "bias": bias,
+            "bias_low": bias - ordinary * bias_standard_error,
+            "bias_high": bias + ordinary * bias_standard_error,
+        }
+    )
 
 
-def comparison(fit: Fit, weights: npt.ArrayLike, level: float = 0.95, tests: int | Literal["any"] = 1,
-               category: Hashable | None = None) -> pd.Series:
+def comparison(
+    fit: Fit,
+    weights: npt.ArrayLike,
+    level: float = 0.95,
+    tests: int | Literal["any"] = 1,
+    category: Hashable | None = None,
+) -> pd.Series:
     """A comparison read from the table, in the units of its weights (Section 4.5).
 
     It is written as a combination of the table's contrasts and uses their estimates. Its interval is valid,
@@ -84,7 +97,7 @@ def comparison(fit: Fit, weights: npt.ArrayLike, level: float = 0.95, tests: int
     """
     w = check.check_weights(weights, fit.grid.K)
     e: Estimate = fit.average if category is None else check.find_category(fit.by_category, category)
-    in_contrasts = fit.C.T @ w                     # the comparison written in the table's contrasts
+    in_contrasts = fit.C.T @ w  # the comparison written in the table's contrasts
     estimate = in_contrasts @ e.effect
     standard_error = np.sqrt(in_contrasts @ e.V @ in_contrasts)
     q = multiplier(e, level, tests)
@@ -93,12 +106,23 @@ def comparison(fit: Fit, weights: npt.ArrayLike, level: float = 0.95, tests: int
         # Scheffe: the squared t statistic read on the F distribution that covers every comparison.
         d = len(e.effect)
         denominator_df = e.df + 1 - d
-        p_adjusted = float(stats.f.sf((estimate / standard_error) ** 2 * denominator_df / (d * e.df), d, denominator_df)) \
-            if standard_error > 0 else float("nan")
+        p_adjusted = (
+            float(stats.f.sf((estimate / standard_error) ** 2 * denominator_df / (d * e.df), d, denominator_df))
+            if standard_error > 0
+            else float("nan")
+        )
     else:
         p_adjusted = adjust(p_value, tests)
-    return pd.Series({"effect": estimate, "low": estimate - q * standard_error, "high": estimate + q * standard_error,
-                      "p": p_value, "p_adj": p_adjusted, "judge_alone": in_contrasts @ e.judge})
+    return pd.Series(
+        {
+            "effect": estimate,
+            "low": estimate - q * standard_error,
+            "high": estimate + q * standard_error,
+            "p": p_value,
+            "p_adj": p_adjusted,
+            "judge_alone": in_contrasts @ e.judge,
+        }
+    )
 
 
 def pairwise(fit: Fit, factor: str, level: float = 0.95, category: Hashable | None = None) -> pd.DataFrame:
@@ -115,6 +139,6 @@ def pairwise(fit: Fit, factor: str, level: float = 0.95, category: Hashable | No
         return at_level / at_level.sum()
 
     pairs = list(itertools.combinations(levels, 2))
-    return pd.DataFrame({
-        f"{a} - {b}": comparison(fit, mean_of(a) - mean_of(b), level, len(pairs), category) for a, b in pairs
-    }).T
+    return pd.DataFrame(
+        {f"{a} - {b}": comparison(fit, mean_of(a) - mean_of(b), level, len(pairs), category) for a, b in pairs}
+    ).T

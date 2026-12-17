@@ -55,14 +55,14 @@ class Estimate:
     For the rows of the table, divide by ``2 / sqrt(K)`` to read an effect in score units, as ``factor_table``
     does. Covariances are those of the estimates, not of the scores."""
 
-    effect: FloatArray          # corrected effects, display (2)
-    V: FloatArray               # their covariance, Fact 1
-    judge: FloatArray           # the judge alone: its mean contrasts over all sampled tasks
-    V_bias: FloatArray          # covariance of the judge's bias
-    n_a: int                    # audited tasks
-    n_t: int                    # sampled tasks
-    df: int                     # degrees of freedom of the t and F references
-    nonzero: np.ndarray | None = None   # (audited tasks, contrasts): is the human contrast of the task non-zero
+    effect: FloatArray  # corrected effects, display (2)
+    V: FloatArray  # their covariance, Fact 1
+    judge: FloatArray  # the judge alone: its mean contrasts over all sampled tasks
+    V_bias: FloatArray  # covariance of the judge's bias
+    n_a: int  # audited tasks
+    n_t: int  # sampled tasks
+    df: int  # degrees of freedom of the t and F references
+    nonzero: np.ndarray | None = None  # (audited tasks, contrasts): is the human contrast of the task non-zero
 
     @property
     def bias(self) -> FloatArray:
@@ -75,10 +75,10 @@ class Fit:
     """What ``fit`` returns: the estimates over all the tasks and, with categories, inside each category."""
 
     grid: Grid
-    C: FloatArray                       # (K, number of contrasts)
-    rows: dict[str, list[int]]          # row of the table -> its columns in C
-    average: Estimate                   # over all sampled tasks
-    by_category: dict[str, Estimate]    # inside each category, keyed by the text of the label. Empty without categories
+    C: FloatArray  # (K, number of contrasts)
+    rows: dict[str, list[int]]  # row of the table -> its columns in C
+    average: Estimate  # over all sampled tasks
+    by_category: dict[str, Estimate]  # inside each category, keyed by the text of the label. Empty without categories
 
 
 def fit(study: Study, judge: str) -> Fit:
@@ -132,8 +132,9 @@ def fit_contrasts(study: Study, judge: str, C: FloatArray, rows: Mapping[str, li
     return Fit(study.grid, C, dict(rows), average, by_category)
 
 
-def _estimate_in_stratum(x_all: FloatArray, x_audit: FloatArray, z_audit: FloatArray, x_rest: FloatArray,
-                         slope: FloatArray, scale: float) -> Estimate:
+def _estimate_in_stratum(
+    x_all: FloatArray, x_audit: FloatArray, z_audit: FloatArray, x_rest: FloatArray, slope: FloatArray, scale: float
+) -> Estimate:
     """Display (2) and Fact 1 inside one stratum.
 
     ``x_all``: judge's contrasts on all the tasks of the stratum. ``x_audit``, ``z_audit``: judge's and human
@@ -141,7 +142,7 @@ def _estimate_in_stratum(x_all: FloatArray, x_audit: FloatArray, z_audit: FloatA
     leave-one-out slope of each audited task on each contrast."""
     n_audited, n_sampled = len(z_audit), len(x_all)
     unaudited_fraction = 1 - n_audited / n_sampled
-    judge_mean_outside = x_rest.mean(axis=0) if len(x_rest) else x_audit.mean(axis=0)   # unused when all are audited
+    judge_mean_outside = x_rest.mean(axis=0) if len(x_rest) else x_audit.mean(axis=0)  # unused when all are audited
 
     # Display (2): each audited task's human contrast, corrected by what the judge says the audit missed.
     correction = unaudited_fraction * slope * (judge_mean_outside - x_audit)
@@ -153,8 +154,16 @@ def _estimate_in_stratum(x_all: FloatArray, x_audit: FloatArray, z_audit: FloatA
     V = covariance(z_audit, scale) / n_sampled + stand_in_variance
     V_bias = covariance(x_audit - z_audit, scale) / n_sampled + stand_in_variance
 
-    return Estimate(effect=effect, V=V, judge=x_all.mean(axis=0), V_bias=V_bias, n_a=n_audited, n_t=n_sampled,
-                    df=n_audited - 1, nonzero=z_audit != 0)
+    return Estimate(
+        effect=effect,
+        V=V,
+        judge=x_all.mean(axis=0),
+        V_bias=V_bias,
+        n_a=n_audited,
+        n_t=n_sampled,
+        df=n_audited - 1,
+        nonzero=z_audit != 0,
+    )
 
 
 def _pool(parts: list[Estimate], judge_alone: FloatArray) -> Estimate:
@@ -169,15 +178,23 @@ def _pool(parts: list[Estimate], judge_alone: FloatArray) -> Estimate:
         values_ = np.array(values)
         mean = shares @ values_
         deviations = values_ - mean
-        within = np.einsum("g,gij->ij", shares ** 2, np.array(covariances))
+        within = np.einsum("g,gij->ij", shares**2, np.array(covariances))
         between = (deviations.T * shares) @ deviations / n_tasks
         return mean, within + between
 
     effect, V = mean_and_covariance([p.effect for p in parts], [p.V for p in parts])
     _, V_bias = mean_and_covariance([p.bias for p in parts], [p.V_bias for p in parts])
     n_audited = sum(p.n_a for p in parts)
-    return Estimate(effect=effect, V=V, judge=judge_alone, V_bias=V_bias, n_a=n_audited, n_t=n_tasks,
-                    df=n_audited - len(parts), nonzero=np.vstack([p.nonzero for p in parts]))
+    return Estimate(
+        effect=effect,
+        V=V,
+        judge=judge_alone,
+        V_bias=V_bias,
+        n_a=n_audited,
+        n_t=n_tasks,
+        df=n_audited - len(parts),
+        nonzero=np.vstack([p.nonzero for p in parts]),
+    )
 
 
 def _leave_one_out_slopes(x: list[FloatArray], z: list[FloatArray], rows: Mapping[str, list[int]]) -> list[FloatArray]:
@@ -203,11 +220,14 @@ def _leave_one_out_slopes(x: list[FloatArray], z: list[FloatArray], rows: Mappin
             sum_xz, sum_xx = (X * Z).sum(), (X * X).sum()
             raw_squares += sum_xx
             # Centered cross-products and squares over the stratum ...
-            with_all.append((sum_xz - sum_x @ sum_z / n,
-                             sum_xx - sum_x @ sum_x / n))
+            with_all.append((sum_xz - sum_x @ sum_z / n, sum_xx - sum_x @ sum_x / n))
             # ... and the same over the stratum without each task in turn (one value per task).
-            without_task.append((sum_xz - (X * Z).sum(axis=1) - ((sum_x - X) * (sum_z - Z)).sum(axis=1) / (n - 1),
-                                 sum_xx - (X * X).sum(axis=1) - ((sum_x - X) ** 2).sum(axis=1) / (n - 1)))
+            without_task.append(
+                (
+                    sum_xz - (X * Z).sum(axis=1) - ((sum_x - X) * (sum_z - Z)).sum(axis=1) / (n - 1),
+                    sum_xx - (X * X).sum(axis=1) - ((sum_x - X) ** 2).sum(axis=1) / (n - 1),
+                )
+            )
 
         for g in range(len(z)):
             # All strata, with the task left out of its own stratum.

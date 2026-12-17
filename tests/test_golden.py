@@ -31,7 +31,11 @@ def _differences(expected: Any, actual: Any, where: str) -> list[str]:
     if isinstance(expected, list):
         if not isinstance(actual, list) or len(expected) != len(actual):
             return [f"{where}: length {len(expected)} expected"]
-        return [d for i, (e, a) in enumerate(zip(expected, actual, strict=True)) for d in _differences(e, a, f"{where}[{i}]")]
+        return [
+            d
+            for i, (e, a) in enumerate(zip(expected, actual, strict=True))
+            for d in _differences(e, a, f"{where}[{i}]")
+        ]
     if isinstance(expected, float) and isinstance(actual, (int, float)):
         if math.isnan(expected) and math.isnan(actual):
             return []

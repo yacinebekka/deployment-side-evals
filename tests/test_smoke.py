@@ -16,10 +16,33 @@ ROOT = Path(__file__).parents[1]
 def test_public_api_is_complete() -> None:
     for name in ft.__all__:
         assert hasattr(ft, name), name
-    names_of_0_3_0 = ["Factor", "Grid", "Study", "contrasts", "Estimate", "Fit", "fit", "multiplier", "f_test",
-                      "factor_table", "joint_tests", "category_table", "format_table", "planned", "comparison",
-                      "pairwise", "plan_inputs", "variance", "bias_variance", "power", "power_joint", "audit_size",
-                      "budget", "cost_factor", "pilot_margin"]
+    names_of_0_3_0 = [
+        "Factor",
+        "Grid",
+        "Study",
+        "contrasts",
+        "Estimate",
+        "Fit",
+        "fit",
+        "multiplier",
+        "f_test",
+        "factor_table",
+        "joint_tests",
+        "category_table",
+        "format_table",
+        "planned",
+        "comparison",
+        "pairwise",
+        "plan_inputs",
+        "variance",
+        "bias_variance",
+        "power",
+        "power_joint",
+        "audit_size",
+        "budget",
+        "cost_factor",
+        "pilot_margin",
+    ]
     assert set(names_of_0_3_0) <= set(ft.__all__)
 
 

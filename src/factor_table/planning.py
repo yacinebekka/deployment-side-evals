@@ -36,8 +36,17 @@ from ._numerics import score_scale, snap_to_zero
 from .design import contrasts
 from .study import Study
 
-__all__ = ["audit_size", "bias_variance", "budget", "cost_factor", "pilot_margin", "plan_inputs", "power",
-           "power_joint", "variance"]
+__all__ = [
+    "audit_size",
+    "bias_variance",
+    "budget",
+    "cost_factor",
+    "pilot_margin",
+    "plan_inputs",
+    "power",
+    "power_joint",
+    "variance",
+]
 
 
 def _result(value: Any) -> Any:
@@ -77,7 +86,7 @@ def plan_inputs(study: Study, judge: str, weights: npt.ArrayLike | None = None) 
 
     audited = study.audited
     scale = score_scale(study.judge[judge][audited], study.human[audited])
-    human = study.human[audited] @ in_score_units        # z: one line per audited task
+    human = study.human[audited] @ in_score_units  # z: one line per audited task
     judged = study.judge[judge][audited] @ in_score_units  # x
 
     # Center inside each category, so that differences between categories do not count as noise.
@@ -91,19 +100,26 @@ def plan_inputs(study: Study, judge: str, weights: npt.ArrayLike | None = None) 
     human, judged = snap_to_zero(human, scale), snap_to_zero(judged, scale)
     df = len(human) - len(np.unique(groups))
 
-    sum_zz, sum_xx, sum_zx = (human ** 2).sum(axis=0), (judged ** 2).sum(axis=0), (human * judged).sum(axis=0)
+    sum_zz, sum_xx, sum_zx = (human**2).sum(axis=0), (judged**2).sum(axis=0), (human * judged).sum(axis=0)
     slope = np.divide(sum_zx, sum_xx, out=np.zeros_like(sum_xx), where=sum_xx > 0)
     residuals = snap_to_zero(human - judged * slope, scale)
-    second_moment = (residuals ** 2).mean(axis=0)
+    second_moment = (residuals**2).mean(axis=0)
     norm = np.sqrt(sum_zz * sum_xx)
-    return pd.DataFrame({
-        "sd": np.sqrt(sum_zz / df),
-        "rho": np.divide(sum_zx, norm, out=np.zeros_like(norm), where=norm > 0),
-        "sd_gap": np.sqrt(((judged - human) ** 2).sum(axis=0) / df),
-        "residual": (residuals ** 2).sum(axis=0) / (df - 1),
-        "kurtosis": np.divide((residuals ** 4).mean(axis=0), second_moment ** 2, out=np.full_like(second_moment, 3.0),
-                              where=second_moment > 0),     # 3, as for a normal variable, when the judge explains everything
-    }, index=names)
+    return pd.DataFrame(
+        {
+            "sd": np.sqrt(sum_zz / df),
+            "rho": np.divide(sum_zx, norm, out=np.zeros_like(norm), where=norm > 0),
+            "sd_gap": np.sqrt(((judged - human) ** 2).sum(axis=0) / df),
+            "residual": (residuals**2).sum(axis=0) / (df - 1),
+            "kurtosis": np.divide(
+                (residuals**4).mean(axis=0),
+                second_moment**2,
+                out=np.full_like(second_moment, 3.0),
+                where=second_moment > 0,
+            ),  # 3, as for a normal variable, when the judge explains everything
+        },
+        index=names,
+    )
 
 
 def variance(sd: npt.ArrayLike, rho: npt.ArrayLike, n_a: npt.ArrayLike, n_t: npt.ArrayLike) -> Any:
@@ -115,11 +131,12 @@ def variance(sd: npt.ArrayLike, rho: npt.ArrayLike, n_a: npt.ArrayLike, n_t: npt
     check.check_positive("n_a", n_a)
     check.check_positive("n_t", n_t)
     sd, rho = np.asarray(sd, dtype=float), np.asarray(rho, dtype=float)
-    return _result(sd ** 2 * ((1 - rho ** 2) / n_a + rho ** 2 / n_t))
+    return _result(sd**2 * ((1 - rho**2) / n_a + rho**2 / n_t))
 
 
-def bias_variance(sd: npt.ArrayLike, rho: npt.ArrayLike, sd_gap: npt.ArrayLike, n_a: npt.ArrayLike,
-                  n_t: npt.ArrayLike) -> Any:
+def bias_variance(
+    sd: npt.ArrayLike, rho: npt.ArrayLike, sd_gap: npt.ArrayLike, n_a: npt.ArrayLike, n_t: npt.ArrayLike
+) -> Any:
     """Variance of the estimate of the judge's bias on an effect (Section 5.2)."""
     check.check_non_negative("sd", sd)
     check.check_non_negative("sd_gap", sd_gap)
@@ -127,12 +144,13 @@ def bias_variance(sd: npt.ArrayLike, rho: npt.ArrayLike, sd_gap: npt.ArrayLike, 
     check.check_positive("n_a", n_a)
     check.check_positive("n_t", n_t)
     sd, rho, sd_gap = (np.asarray(v, dtype=float) for v in (sd, rho, sd_gap))
-    unexplained = (1 - rho ** 2) * sd ** 2
-    return _result(unexplained / n_a + (sd_gap ** 2 - unexplained) / n_t)
+    unexplained = (1 - rho**2) * sd**2
+    return _result(unexplained / n_a + (sd_gap**2 - unexplained) / n_t)
 
 
-def power(delta: npt.ArrayLike, variance: npt.ArrayLike, n_a: npt.ArrayLike, tests: int = 1,
-          level: float = 0.95) -> Any:
+def power(
+    delta: npt.ArrayLike, variance: npt.ArrayLike, n_a: npt.ArrayLike, tests: int = 1, level: float = 0.95
+) -> Any:
     """Chance that a two-sided test of one effect rejects when the effect is ``delta`` (Section 5.2).
 
     ``variance`` is the variance of its estimate, from ``variance`` or ``bias_variance``. The critical value is
@@ -148,8 +166,9 @@ def power(delta: npt.ArrayLike, variance: npt.ArrayLike, n_a: npt.ArrayLike, tes
     return _result(stats.norm.cdf(shift - critical) + stats.norm.cdf(-shift - critical))
 
 
-def power_joint(ss: npt.ArrayLike, variance: npt.ArrayLike, d: int, n_a: npt.ArrayLike, tests: int = 1,
-                level: float = 0.95) -> Any:
+def power_joint(
+    ss: npt.ArrayLike, variance: npt.ArrayLike, d: int, n_a: npt.ArrayLike, tests: int = 1, level: float = 0.95
+) -> Any:
     """Chance that the F test of ``d`` contrasts rejects when their sum of squares is ``ss`` (Section 5.2).
 
     For a row with several contrasts, a factor as a whole, or all the configurations. ``variance`` is the
@@ -175,8 +194,15 @@ def _target_variance(delta: npt.ArrayLike, power: float, tests: int, level: floa
     return np.asarray(delta, dtype=float) ** 2 / (critical + stats.norm.ppf(power)) ** 2
 
 
-def audit_size(delta: npt.ArrayLike, sd: npt.ArrayLike, rho: npt.ArrayLike, n_t: npt.ArrayLike = np.inf,
-               power: float = 0.80, tests: int = 1, level: float = 0.95) -> Any:
+def audit_size(
+    delta: npt.ArrayLike,
+    sd: npt.ArrayLike,
+    rho: npt.ArrayLike,
+    n_t: npt.ArrayLike = np.inf,
+    power: float = 0.80,
+    tests: int = 1,
+    level: float = 0.95,
+) -> Any:
     """Audited tasks needed to detect ``delta`` with the given power when ``n_t`` tasks are judged.
 
     Displays (6) and (7), with normal quantiles. Infinite when ``n_t`` judged tasks cannot reach the target
@@ -186,8 +212,8 @@ def audit_size(delta: npt.ArrayLike, sd: npt.ArrayLike, rho: npt.ArrayLike, n_t:
     check.check_positive("n_t", n_t)
     target = _target_variance(delta, power, tests, level)
     sd, rho = np.asarray(sd, dtype=float), np.asarray(rho, dtype=float)
-    room = target - rho ** 2 * sd ** 2 / n_t        # the variance left for the audit, once the judged tasks are paid
-    needed = (1 - rho ** 2) * sd ** 2 / np.where(room > 0, room, 1.0)
+    room = target - rho**2 * sd**2 / n_t  # the variance left for the audit, once the judged tasks are paid
+    needed = (1 - rho**2) * sd**2 / np.where(room > 0, room, 1.0)
     return _result(np.where(room > 0, needed, np.inf))
 
 
@@ -199,11 +225,19 @@ def cost_factor(rho: npt.ArrayLike, cost_ratio: npt.ArrayLike) -> Any:
     check.check_correlation(rho)
     check.check_non_negative("cost_ratio", cost_ratio)
     strength = np.abs(np.asarray(rho, dtype=float))
-    return _result((np.sqrt(1 - strength ** 2) + strength * np.sqrt(cost_ratio)) ** 2)
+    return _result((np.sqrt(1 - strength**2) + strength * np.sqrt(cost_ratio)) ** 2)
 
 
-def budget(delta: float, sd: float, rho: float, cost_audit: float, cost_judge: float, power: float = 0.80,
-           tests: int = 1, level: float = 0.95) -> pd.Series:
+def budget(
+    delta: float,
+    sd: float,
+    rho: float,
+    cost_audit: float,
+    cost_judge: float,
+    power: float = 0.80,
+    tests: int = 1,
+    level: float = 0.95,
+) -> pd.Series:
     """The cheapest study that detects ``delta`` with the given power: display (8).
 
     Returns a Series with
@@ -222,16 +256,31 @@ def budget(delta: float, sd: float, rho: float, cost_audit: float, cost_judge: f
     target = float(_target_variance(delta, power, tests, level))
     strength = abs(float(rho))
     ratio = cost_judge / cost_audit
-    audit_alone = sd ** 2 / target
+    audit_alone = sd**2 / target
     if not cost_factor(strength, ratio) < 1:
-        return pd.Series({"n_a": audit_alone, "n_t": audit_alone, "cost": cost_audit * audit_alone,
-                          "n_a_no_judge": audit_alone, "cost_no_judge": cost_audit * audit_alone, "factor": 1.0})
-    unexplained = np.sqrt(1 - strength ** 2)
+        return pd.Series(
+            {
+                "n_a": audit_alone,
+                "n_t": audit_alone,
+                "cost": cost_audit * audit_alone,
+                "n_a_no_judge": audit_alone,
+                "cost_no_judge": cost_audit * audit_alone,
+                "factor": 1.0,
+            }
+        )
+    unexplained = np.sqrt(1 - strength**2)
     n_a = audit_alone * unexplained * (unexplained + strength * np.sqrt(ratio))
     n_t = n_a * strength / unexplained / np.sqrt(ratio)
-    return pd.Series({"n_a": n_a, "n_t": n_t, "cost": cost_audit * n_a + cost_judge * n_t,
-                      "n_a_no_judge": audit_alone, "cost_no_judge": cost_audit * audit_alone,
-                      "factor": float(cost_factor(strength, ratio))})
+    return pd.Series(
+        {
+            "n_a": n_a,
+            "n_t": n_t,
+            "cost": cost_audit * n_a + cost_judge * n_t,
+            "n_a_no_judge": audit_alone,
+            "cost_no_judge": cost_audit * audit_alone,
+            "factor": float(cost_factor(strength, ratio)),
+        }
+    )
 
 
 def pilot_margin(n0: int, confidence: float = 0.80, kurtosis: float = 3.0) -> float:
@@ -244,7 +293,9 @@ def pilot_margin(n0: int, confidence: float = 0.80, kurtosis: float = 3.0) -> fl
     A variance estimated on task contrasts that are far from normal is noisier than a chi-square says.
     ``kurtosis``, the column of ``plan_inputs``, shrinks the degrees of freedom to ``2 (n0 - 2) / (kurtosis - 1)``.
     At 3 or below nothing changes."""
-    check._fail_if(isinstance(n0, bool) or not float(n0).is_integer() or n0 <= 2, f"n0 must be a whole number above 2, got {n0!r}")
+    check._fail_if(
+        isinstance(n0, bool) or not float(n0).is_integer() or n0 <= 2, f"n0 must be a whole number above 2, got {n0!r}"
+    )
     check.check_probability("confidence", confidence)
     check._fail_if(not np.isfinite(kurtosis), f"kurtosis must be finite, got {kurtosis}")
     df = (n0 - 2) * min(1.0, 2.0 / (kurtosis - 1)) if kurtosis > 1 else n0 - 2

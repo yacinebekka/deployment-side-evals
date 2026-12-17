@@ -59,16 +59,20 @@ def check_judges(judges: Mapping[str, np.ndarray], shape: tuple[int, int]) -> No
         bad = ~np.isfinite(scores)
         if bad.any():
             task, config = np.argwhere(bad)[0]
-            raise NonFiniteScoreError(f"judge {name!r} needs a finite score on every task and configuration. "
-                                      f"{int(bad.sum())} are missing or infinite, the first on line {task}, column {config}")
+            raise NonFiniteScoreError(
+                f"judge {name!r} needs a finite score on every task and configuration. "
+                f"{int(bad.sum())} are missing or infinite, the first on line {task}, column {config}"
+            )
 
 
 def as_audit_mask(audited: npt.ArrayLike, n_tasks: int) -> np.ndarray:
     """A boolean copy of the audit mask, checked for type and length."""
     mask = np.array(audited)
     if mask.dtype != bool:
-        raise AuditMaskError(f"audited needs one boolean per task, got dtype {mask.dtype}. "
-                             "Pass a boolean array, for example ratings_present.astype(bool)")
+        raise AuditMaskError(
+            f"audited needs one boolean per task, got dtype {mask.dtype}. "
+            "Pass a boolean array, for example ratings_present.astype(bool)"
+        )
     if mask.shape != (n_tasks,):
         raise AuditMaskError(f"audited needs one boolean per task ({n_tasks}), got shape {mask.shape}")
     return mask
@@ -80,13 +84,17 @@ def check_ratings(human: np.ndarray, audited: np.ndarray) -> None:
     bad = ~np.isfinite(rated)
     if bad.any():
         lines = np.flatnonzero(audited)[bad.any(axis=1)]
-        raise NonFiniteScoreError(f"an audited task must be rated on every configuration with a finite number. "
-                                  f"Lines {_first(lines.tolist())} are not")
+        raise NonFiniteScoreError(
+            f"an audited task must be rated on every configuration with a finite number. "
+            f"Lines {_first(lines.tolist())} are not"
+        )
     stray = ~np.isnan(human[~audited]).all(axis=1)
     if stray.any():
         lines = np.flatnonzero(~audited)[stray]
-        raise AuditMaskError(f"a task outside the audit has a rating: lines {_first(lines.tolist())}. "
-                             "Either mark them as audited or remove their ratings")
+        raise AuditMaskError(
+            f"a task outside the audit has a rating: lines {_first(lines.tolist())}. "
+            "Either mark them as audited or remove their ratings"
+        )
     if audited.sum() < 2:
         raise AuditMaskError(f"the audit needs at least two tasks, got {int(audited.sum())}")
 
@@ -111,8 +119,9 @@ def as_categories(category: npt.ArrayLike, n_tasks: int, audited: np.ndarray) ->
     return labels
 
 
-def check_scale(scale: tuple[float, float], human: np.ndarray, audited: np.ndarray,
-                judges: Mapping[str, np.ndarray]) -> None:
+def check_scale(
+    scale: tuple[float, float], human: np.ndarray, audited: np.ndarray, judges: Mapping[str, np.ndarray]
+) -> None:
     """Every score and every rating lies on the declared scale."""
     low, high = scale
     if not low < high:
@@ -200,5 +209,7 @@ def check_probability(name: str, value: float) -> None:
 
 
 def check_tests(tests: Any) -> None:
-    _fail_if(isinstance(tests, bool) or not isinstance(tests, (int, np.integer)) or tests < 1,
-             f"tests is the number of tests in the family and must be a positive integer, got {tests!r}")
+    _fail_if(
+        isinstance(tests, bool) or not isinstance(tests, (int, np.integer)) or tests < 1,
+        f"tests is the number of tests in the family and must be a positive integer, got {tests!r}",
+    )

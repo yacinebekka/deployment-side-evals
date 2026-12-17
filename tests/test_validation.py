@@ -16,8 +16,16 @@ def _parts(n_tasks: int = 100, n_audited: int = 20) -> tuple[np.ndarray, np.ndar
 
 
 def test_every_error_is_a_value_error() -> None:
-    for error in (ft.GridError, ft.ShapeError, ft.NonFiniteScoreError, ft.AuditMaskError, ft.TaskIdError,
-                  ft.CategoryError, ft.UnknownNameError, ft.PlanningInputError):
+    for error in (
+        ft.GridError,
+        ft.ShapeError,
+        ft.NonFiniteScoreError,
+        ft.AuditMaskError,
+        ft.TaskIdError,
+        ft.CategoryError,
+        ft.UnknownNameError,
+        ft.PlanningInputError,
+    ):
         assert issubclass(error, ft.FactorTableError)
         assert issubclass(error, ValueError)
     assert issubclass(ft.UnknownNameError, KeyError)
@@ -26,14 +34,17 @@ def test_every_error_is_a_value_error() -> None:
 # ---------------------------------------------------------------------------------------------------------------
 # Grid
 # ---------------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize(("make", "message"), [
-    (lambda: ft.Factor("model", ("only",)), "at least two levels"),
-    (lambda: ft.Factor("model", ("a", "a", "b")), "repeats the level"),
-    (lambda: ft.Factor("", ("a", "b")), "non-empty name"),
-    (lambda: ft.Factor("model x prompt", ("a", "b")), "contains ' x '"),
-    (lambda: ft.Grid(()), "at least one factor"),
-    (lambda: ft.Grid((ft.Factor("a", ("x", "y")), ft.Factor("a", ("u", "v")))), "repeats the factor name"),
-])
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda: ft.Factor("model", ("only",)), "at least two levels"),
+        (lambda: ft.Factor("model", ("a", "a", "b")), "repeats the level"),
+        (lambda: ft.Factor("", ("a", "b")), "non-empty name"),
+        (lambda: ft.Factor("model x prompt", ("a", "b")), "contains ' x '"),
+        (lambda: ft.Grid(()), "at least one factor"),
+        (lambda: ft.Grid((ft.Factor("a", ("x", "y")), ft.Factor("a", ("u", "v")))), "repeats the factor name"),
+    ],
+)
 def test_malformed_grids(make: object, message: str) -> None:
     with pytest.raises(ft.GridError, match=message):
         make()  # type: ignore[operator]
@@ -104,7 +115,7 @@ def test_categories() -> None:
     with pytest.raises(ft.CategoryError, match="missing on lines 3"):
         ft.Study(TWO_BY_TWO, {"judge": judge}, human, audited, category=labels)
     rare = np.array(["common"] * 100, dtype=object)
-    rare[np.flatnonzero(~audited)[0]] = "rare"             # a category with no audited task
+    rare[np.flatnonzero(~audited)[0]] = "rare"  # a category with no audited task
     with pytest.raises(ft.CategoryError, match="'rare'"):
         ft.Study(TWO_BY_TWO, {"judge": judge}, human, audited, category=rare)
 
@@ -120,8 +131,8 @@ def test_scale() -> None:
 def test_the_study_keeps_its_own_read_only_copies() -> None:
     judge, human, audited = _parts()
     s = ft.Study(TWO_BY_TWO, {"judge": judge}, human, audited)
-    judge[:] = 0.0                                         # changing the caller's array ...
-    assert s.judge["judge"].any()                          # ... does not change the study
+    judge[:] = 0.0  # changing the caller's array ...
+    assert s.judge["judge"].any()  # ... does not change the study
     with pytest.raises(ValueError, match="read-only"):
         s.human[0, 0] = 1.0
     with pytest.raises(TypeError):
@@ -143,7 +154,7 @@ def test_unknown_names_list_the_valid_ones() -> None:
         ft.fit(s, "gpt")
     with pytest.raises(ft.UnknownNameError, match="no factor called 'temperature'"):
         ft.pairwise(ft.fit(s, "judge"), "temperature")
-    with pytest.raises(KeyError):                          # still a KeyError, as in version 0.3.0
+    with pytest.raises(KeyError):  # still a KeyError, as in version 0.3.0
         ft.fit(s, "gpt")
 
 

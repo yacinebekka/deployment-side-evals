@@ -20,8 +20,17 @@ import pandas as pd
 SEED = 20261217
 
 
-def _simulate(ft: Any, grid: Any, n_tasks: int, n_audited: int, seed: int, *, pass_fail: float | None = None,
-              categories: tuple[str, ...] | None = None, judges: int = 1) -> Any:
+def _simulate(
+    ft: Any,
+    grid: Any,
+    n_tasks: int,
+    n_audited: int,
+    seed: int,
+    *,
+    pass_fail: float | None = None,
+    categories: tuple[str, ...] | None = None,
+    judges: int = 1,
+) -> Any:
     """A study with a known truth: a configuration effect, a task effect, a judge that leans toward one prompt."""
     rng = np.random.default_rng(seed)
     K = grid.K
@@ -30,7 +39,9 @@ def _simulate(ft: Any, grid: Any, n_tasks: int, n_audited: int, seed: int, *, pa
     lean = np.where(np.arange(K) % 2 == 0, 0.03, 0.0)
     scores = {}
     for j in range(judges):
-        scores["judge" if j == 0 else f"judge {j}"] = 0.8 * quality + lean + rng.normal(0, 0.08 + 0.04 * j, (n_tasks, K))
+        scores["judge" if j == 0 else f"judge {j}"] = (
+            0.8 * quality + lean + rng.normal(0, 0.08 + 0.04 * j, (n_tasks, K))
+        )
     ratings = quality + rng.normal(0, 0.10, (n_tasks, K))
     if pass_fail is not None:
         ratings = (ratings > np.quantile(ratings, 1 - pass_fail)).astype(float)
@@ -52,17 +63,31 @@ def _simulate(ft: Any, grid: Any, n_tasks: int, n_audited: int, seed: int, *, pa
 def studies(ft: Any) -> dict[str, Any]:
     """The studies of the reference, by name."""
     two_by_two = ft.Grid((ft.Factor("model", ("large", "small")), ft.Factor("prompt", ("detailed", "short"))))
-    three_two_two = ft.Grid((ft.Factor("model", ("small", "medium", "large")), ft.Factor("prompt", ("detailed", "short")),
-                             ft.Factor("retriever", ("bm25", "dense"))))
-    two_two_two = ft.Grid((ft.Factor("model", ("large", "small")), ft.Factor("prompt", ("detailed", "short")),
-                           ft.Factor("retriever", ("bm25", "dense"))))
+    three_two_two = ft.Grid(
+        (
+            ft.Factor("model", ("small", "medium", "large")),
+            ft.Factor("prompt", ("detailed", "short")),
+            ft.Factor("retriever", ("bm25", "dense")),
+        )
+    )
+    two_two_two = ft.Grid(
+        (
+            ft.Factor("model", ("large", "small")),
+            ft.Factor("prompt", ("detailed", "short")),
+            ft.Factor("retriever", ("bm25", "dense")),
+        )
+    )
     single_two = ft.Grid((ft.Factor("model", ("large", "small")),))
     single_three = ft.Grid((ft.Factor("prompt", ("a", "b", "c")),))
-    three_by_two = ft.Grid((ft.Factor("model", ("small", "medium", "large")), ft.Factor("prompt", ("detailed", "short"))))
+    three_by_two = ft.Grid(
+        (ft.Factor("model", ("small", "medium", "large")), ft.Factor("prompt", ("detailed", "short")))
+    )
     return {
         "2x2": _simulate(ft, two_by_two, 400, 60, SEED + 1),
         "3x2x2 two judges": _simulate(ft, three_two_two, 600, 120, SEED + 2, judges=2),
-        "3x2x2 categories": _simulate(ft, three_two_two, 900, 150, SEED + 3, categories=("finance", "legal", "support")),
+        "3x2x2 categories": _simulate(
+            ft, three_two_two, 900, 150, SEED + 3, categories=("finance", "legal", "support")
+        ),
         "single factor, 2 levels": _simulate(ft, single_two, 300, 40, SEED + 4),
         "single factor, 3 levels, categories": _simulate(ft, single_three, 500, 80, SEED + 5, categories=("x", "y")),
         "pass/fail 2x2x2": _simulate(ft, two_two_two, 800, 200, SEED + 6, pass_fail=0.6),
@@ -74,8 +99,11 @@ def studies(ft: Any) -> dict[str, Any]:
 def _plain(value: Any) -> Any:
     """Convert library outputs to JSON-ready values, keeping NaN and infinity."""
     if isinstance(value, pd.DataFrame):
-        return {"index": [str(i) for i in value.index], "columns": [str(c) for c in value.columns],
-                "data": [[_plain(v) for v in row] for row in value.itertuples(index=False)]}
+        return {
+            "index": [str(i) for i in value.index],
+            "columns": [str(c) for c in value.columns],
+            "data": [[_plain(v) for v in row] for row in value.itertuples(index=False)],
+        }
     if isinstance(value, pd.Series):
         return {"index": [str(i) for i in value.index], "data": [_plain(v) for v in value.to_numpy()]}
     if isinstance(value, np.ndarray):
@@ -94,8 +122,16 @@ def _plain(value: Any) -> Any:
 
 
 def _estimate(e: Any) -> dict[str, Any]:
-    return {"effect": e.effect, "V": e.V, "judge": e.judge, "V_bias": e.V_bias, "n_a": e.n_a, "n_t": e.n_t,
-            "df": e.df, "nonzero": int(e.nonzero.sum())}
+    return {
+        "effect": e.effect,
+        "V": e.V,
+        "judge": e.judge,
+        "V_bias": e.V_bias,
+        "n_a": e.n_a,
+        "n_t": e.n_t,
+        "df": e.df,
+        "nonzero": int(e.nonzero.sum()),
+    }
 
 
 def study_outputs(ft: Any, study: Any) -> dict[str, Any]:
@@ -111,7 +147,11 @@ def study_outputs(ft: Any, study: Any) -> dict[str, Any]:
     out["format_table"] = ft.format_table(ft.factor_table(fit))
     everything = list(range(len(fit.average.effect)))
     out["f_test"] = [ft.f_test(fit.average, everything), ft.f_test(fit.average, everything, bias=True)]
-    out["multiplier"] = [ft.multiplier(fit.average), ft.multiplier(fit.average, 0.9, 5), ft.multiplier(fit.average, tests="any")]
+    out["multiplier"] = [
+        ft.multiplier(fit.average),
+        ft.multiplier(fit.average, 0.9, 5),
+        ft.multiplier(fit.average, tests="any"),
+    ]
     if fit.by_category:
         out["category_table"] = ft.category_table(fit)
     w = np.zeros(grid.K)
@@ -148,18 +188,28 @@ def planning_outputs(ft: Any) -> dict[str, Any]:
                     out[f"variance {key}"] = v
                     out[f"bias_variance {key}"] = ft.bias_variance(sd, rho, 0.2, n_a, n_t)
                     out[f"power {key}"] = [ft.power(0.05, v, n_a), ft.power(0.05, v, n_a, tests=7, level=0.9)]
-                    out[f"power_joint {key}"] = [ft.power_joint(0.01, v, 3, n_a), ft.power_joint(0.01, v, 3, n_a, tests=2)]
+                    out[f"power_joint {key}"] = [
+                        ft.power_joint(0.01, v, 3, n_a),
+                        ft.power_joint(0.01, v, 3, n_a, tests=2),
+                    ]
             for n_t in (100, 5000, np.inf):
                 out[f"audit_size sd={sd} rho={rho} n_t={n_t}"] = [
-                    ft.audit_size(0.02, sd, rho, n_t), ft.audit_size(0.02, sd, rho, n_t, power=0.9, tests=7)]
+                    ft.audit_size(0.02, sd, rho, n_t),
+                    ft.audit_size(0.02, sd, rho, n_t, power=0.9, tests=7),
+                ]
             for ratio in (0.01, 0.1, 0.5):
                 out[f"cost_factor rho={rho} ratio={ratio}"] = ft.cost_factor(rho, ratio)
             out[f"budget sd={sd} rho={rho}"] = ft.budget(0.02, sd, rho, cost_audit=8.0, cost_judge=0.08, tests=7)
             out[f"budget expensive judge sd={sd} rho={rho}"] = ft.budget(0.02, sd, rho, cost_audit=8.0, cost_judge=6.0)
     out["audit_size array"] = ft.audit_size(np.array([0.01, 0.02, 0.05]), 0.1, np.array([0.0, 0.5, 0.9]), 5000)
     for n0 in (10, 30, 100):
-        out[f"pilot_margin n0={n0}"] = [ft.pilot_margin(n0), ft.pilot_margin(n0, 0.9), ft.pilot_margin(n0, kurtosis=1.0),
-                                        ft.pilot_margin(n0, kurtosis=2.0), ft.pilot_margin(n0, 0.9, 6.0)]
+        out[f"pilot_margin n0={n0}"] = [
+            ft.pilot_margin(n0),
+            ft.pilot_margin(n0, 0.9),
+            ft.pilot_margin(n0, kurtosis=1.0),
+            ft.pilot_margin(n0, kurtosis=2.0),
+            ft.pilot_margin(n0, 0.9, 6.0),
+        ]
     return out
 
 

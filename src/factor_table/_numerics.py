@@ -46,10 +46,3 @@ def covariance(values: FloatArray, scale: float) -> FloatArray:
     values = np.asarray(values, dtype=float)
     deviations = snap_to_zero(values - values.mean(axis=0), scale)
     return np.atleast_2d(np.cov(deviations, rowvar=False))
-
-
-def safe_ratio(numerator: FloatArray, denominator: FloatArray, is_zero: npt.NDArray[np.bool_], fallback: float = 0.0) -> FloatArray:
-    """``numerator / denominator``, with ``fallback`` wherever ``is_zero`` says the denominator is zero."""
-    numerator = np.asarray(numerator, dtype=float)
-    out = np.full(np.broadcast(numerator, denominator).shape, fallback, dtype=float)
-    return np.divide(numerator, denominator, out=out, where=~np.asarray(is_zero))

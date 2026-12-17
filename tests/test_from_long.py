@@ -125,7 +125,7 @@ def test_sample_audit_is_reproducible_and_of_the_right_size() -> None:
     a, b = ft.sample_audit(ids, 12, seed=7), ft.sample_audit(ids, 12, seed=7)
     assert len(a) == 12 and len(set(a)) == 12
     np.testing.assert_array_equal(a, b)
-    assert list(a) == [i for i in ids if i in set(a)]        # in the order of the IDs
+    assert list(a) == [i for i in ids if i in set(a)]  # in the order of the IDs
 
 
 def test_sample_audit_by_category() -> None:
@@ -136,14 +136,17 @@ def test_sample_audit_by_category() -> None:
     assert counts == {"x": 5, "y": 3, "z": 2}
 
 
-@pytest.mark.parametrize(("ids", "n", "category", "message"), [
-    ([1, 1, 2], 2, None, "repeats"),
-    ([1, 2, 3], 4, None, "between 2 and 3"),
-    ([1, 2, 3], 1, None, "between 2 and 3"),
-    ([1, 2, 3], {"a": 2}, None, "no category was given"),
-    ([1, 2, 3, 4], 2, ["a", "a", "b", "b"], "must map each category"),
-    ([1, 2, 3, 4], {"a": 2}, ["a", "a", "b", "b"], "no audit size for the categories 'b'"),
-])
+@pytest.mark.parametrize(
+    ("ids", "n", "category", "message"),
+    [
+        ([1, 1, 2], 2, None, "repeats"),
+        ([1, 2, 3], 4, None, "between 2 and 3"),
+        ([1, 2, 3], 1, None, "between 2 and 3"),
+        ([1, 2, 3], {"a": 2}, None, "no category was given"),
+        ([1, 2, 3, 4], 2, ["a", "a", "b", "b"], "must map each category"),
+        ([1, 2, 3, 4], {"a": 2}, ["a", "a", "b", "b"], "no audit size for the categories 'b'"),
+    ],
+)
 def test_sample_audit_errors(ids: list[int], n: object, category: list[str] | None, message: str) -> None:
     with pytest.raises((ft.AuditMaskError, ft.TaskIdError), match=message):
         ft.sample_audit(ids, n, seed=0, category=category)  # type: ignore[arg-type]

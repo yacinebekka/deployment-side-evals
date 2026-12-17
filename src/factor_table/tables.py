@@ -31,35 +31,39 @@ from .inference import adjust, f_test, is_invertible, multiplier
 __all__ = ["COLUMNS", "FACTOR_TABLE_COLUMNS", "category_table", "factor_table", "joint_tests"]
 
 FACTOR_TABLE_COLUMNS = [
-    "contrasts",     # number of contrasts of the row
-    "effect",        # corrected effect, score units, for a row with one contrast
-    "low",           # its band, adjusted over the rows
+    "contrasts",  # number of contrasts of the row
+    "effect",  # corrected effect, score units, for a row with one contrast
+    "low",  # its band, adjusted over the rows
     "high",
-    "p",             # test of the row
-    "p_adj",         # the same, adjusted over the rows
-    "judge_alone",   # the effect from the judge's scores alone
-    "bias",          # judge alone minus corrected
-    "bias_low",      # its ordinary interval
+    "p",  # test of the row
+    "p_adj",  # the same, adjusted over the rows
+    "judge_alone",  # the effect from the judge's scores alone
+    "bias",  # judge alone minus corrected
+    "bias_low",  # its ordinary interval
     "bias_high",
-    "p_bias",        # test of the judge's bias
-    "p_bias_adj",    # the same, adjusted over the rows
-    "share",         # the row's part of the differences between configurations, corrected
-    "share_judge",   # the same from the judge alone (without categories)
+    "p_bias",  # test of the judge's bias
+    "p_bias_adj",  # the same, adjusted over the rows
+    "share",  # the row's part of the differences between configurations, corrected
+    "share_judge",  # the same from the judge alone (without categories)
     "share_by_cat",  # how much the row depends on the category (with categories)
-    "p_by_cat",      # test that the row is the same in every category
+    "p_by_cat",  # test that the row is the same in every category
     "p_by_cat_adj",  # the same, adjusted over the rows
-    "nonzero",       # audited tasks on which the contrasts of the row are not all zero
+    "nonzero",  # audited tasks on which the contrasts of the row are not all zero
 ]
-COLUMNS = FACTOR_TABLE_COLUMNS   # the name used in version 0.3.0
+COLUMNS = FACTOR_TABLE_COLUMNS  # the name used in version 0.3.0
 
 
 def _warn_if_missing(tests: pd.Series, what: str) -> None:
     """One warning naming the tests that could not be computed."""
     missing = [str(name) for name, p in tests.items() if np.isnan(p)]
     if missing:
-        warnings.warn(f"{what}: the test could not be computed for {', '.join(missing)} and is NaN. There are no "
-                      "more audited tasks than contrasts, or a contrast does not vary over the audited tasks "
-                      "(see the column 'nonzero')", DegenerateVarianceWarning, stacklevel=3)
+        warnings.warn(
+            f"{what}: the test could not be computed for {', '.join(missing)} and is NaN. There are no "
+            "more audited tasks than contrasts, or a contrast does not vary over the audited tasks "
+            "(see the column 'nonzero')",
+            DegenerateVarianceWarning,
+            stacklevel=3,
+        )
 
 
 def _score_units(K: int) -> float:
@@ -117,14 +121,21 @@ def _dependence_on_category(fit: Fit) -> pd.DataFrame:
         block, d = np.ix_(cols, cols), len(cols)
         noise = np.array([np.trace(e.V[block]) for e in parts])
         ss = sum(
-            shares[g] * (((e.effect[cols] - average.effect[cols]) ** 2).sum() - (1 - 2 * shares[g]) * noise[g] - shares ** 2 @ noise)
+            shares[g]
+            * (
+                ((e.effect[cols] - average.effect[cols]) ** 2).sum()
+                - (1 - 2 * shares[g]) * noise[g]
+                - shares**2 @ noise
+            )
             for g, e in enumerate(parts)
         )
         if any(e.n_a <= d + 2 or not is_invertible(e.V[block]) for e in parts):
             out[row] = {"ss": ss, "p": float("nan")}
             continue
         precisions = [np.linalg.inv(e.V[block]) for e in parts]
-        center = np.linalg.solve(sum(precisions), sum(P @ e.effect[cols] for P, e in zip(precisions, parts, strict=True)))
+        center = np.linalg.solve(
+            sum(precisions), sum(P @ e.effect[cols] for P, e in zip(precisions, parts, strict=True))
+        )
         statistic = sum(
             (e.n_a - d - 2) / (e.n_a - 1) * (e.effect[cols] - center) @ P @ (e.effect[cols] - center)
             for P, e in zip(precisions, parts, strict=True)
@@ -153,8 +164,9 @@ def factor_table(fit: Fit, level: float = 0.95, gate: float = 0.05) -> pd.DataFr
     """
     e, rows = fit.average, fit.rows
     n_rows = len(rows)
-    table = pd.DataFrame.from_dict({row: _line(e, cols, fit.grid.K, level, n_rows) for row, cols in rows.items()},
-                                   orient="index")
+    table = pd.DataFrame.from_dict(
+        {row: _line(e, cols, fit.grid.K, level, n_rows) for row, cols in rows.items()}, orient="index"
+    )
     _warn_if_missing(table["p"], "factor_table")
 
     corrected_ss = pd.Series({row: _row_sum_of_squares(e, cols) for row, cols in rows.items()})
@@ -174,7 +186,7 @@ def factor_table(fit: Fit, level: float = 0.95, gate: float = 0.05) -> pd.DataFr
 
     all_configurations = list(range(len(e.effect)))
     joint_p = f_test(e, all_configurations)[1]
-    if not joint_p < gate:          # the configurations are not shown to differ, or the test cannot be computed
+    if not joint_p < gate:  # the configurations are not shown to differ, or the test cannot be computed
         table[[c for c in table if c.startswith("share")]] = np.nan
     return table.reindex(columns=[c for c in FACTOR_TABLE_COLUMNS if c in table])
 
@@ -186,7 +198,7 @@ def joint_tests(fit: Fit) -> pd.DataFrame:
     every interaction it is part of. The factors are read as a family, so ``p_adj`` is adjusted over them.
     ``nonzero`` counts the audited tasks on which the tested contrasts are not all zero."""
     e, factors = fit.average, fit.grid.factors
-    members = rows_of(fit.grid)            # row -> positions of its factors
+    members = rows_of(fit.grid)  # row -> positions of its factors
     families = {"all configurations": (list(range(len(e.effect))), 1)}
     for j, factor in enumerate(factors):
         columns = [i for row, cols in fit.rows.items() if j in members[row] for i in cols]
@@ -194,8 +206,13 @@ def joint_tests(fit: Fit) -> pd.DataFrame:
     out = {}
     for name, (columns, tests) in families.items():
         F, p_value = f_test(e, columns)
-        out[name] = {"contrasts": len(columns), "F": F, "p": p_value, "p_adj": adjust(p_value, tests),
-                     "nonzero": int(e.nonzero[:, columns].any(axis=1).sum())}
+        out[name] = {
+            "contrasts": len(columns),
+            "F": F,
+            "p": p_value,
+            "p_adj": adjust(p_value, tests),
+            "nonzero": int(e.nonzero[:, columns].any(axis=1).sum()),
+        }
     table = pd.DataFrame.from_dict(out, orient="index")
     _warn_if_missing(table["p"], "joint_tests")
     return table
@@ -207,8 +224,11 @@ def category_table(fit: Fit, level: float = 0.95) -> pd.DataFrame:
     Only for a fit with categories. Indexed by ``(row, category)``."""
     if not fit.by_category:
         raise FactorTableError("category_table needs a study with categories")
-    lines = {(row, category): _line(e, cols, fit.grid.K, level, len(fit.by_category))
-             for row, cols in fit.rows.items() for category, e in fit.by_category.items()}
+    lines = {
+        (row, category): _line(e, cols, fit.grid.K, level, len(fit.by_category))
+        for row, cols in fit.rows.items()
+        for category, e in fit.by_category.items()
+    }
     table = pd.DataFrame.from_dict(lines, orient="index").rename_axis(["row", "category"])
     _warn_if_missing(table["p"], "category_table")
     return table.reindex(columns=[c for c in FACTOR_TABLE_COLUMNS if c in table])

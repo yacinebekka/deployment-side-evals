@@ -13,8 +13,9 @@ SINGLE_TWO = ft.Grid((ft.Factor("model", ("large", "small")),))
 SINGLE_THREE = ft.Grid((ft.Factor("prompt", ("a", "b", "c")),))
 
 
-def scores(grid: ft.Grid, n_tasks: int = 400, seed: int = 0, judge_noise: float = 0.08,
-           effects: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+def scores(
+    grid: ft.Grid, n_tasks: int = 400, seed: int = 0, judge_noise: float = 0.08, effects: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray]:
     """Judge scores and human ratings on every task, ``(n_tasks, K)`` each.
 
     Quality is a configuration mean, plus a part common to the task, plus a part own to the output. The human
@@ -35,8 +36,14 @@ def audit_mask(n_tasks: int, n_audited: int, seed: int = 1) -> np.ndarray:
     return audited
 
 
-def study(grid: ft.Grid = TWO_BY_TWO, n_tasks: int = 400, n_audited: int = 80, seed: int = 0,
-          category: np.ndarray | None = None, **kwargs: object) -> ft.Study:
+def study(
+    grid: ft.Grid = TWO_BY_TWO,
+    n_tasks: int = 400,
+    n_audited: int = 80,
+    seed: int = 0,
+    category: np.ndarray | None = None,
+    **kwargs: object,
+) -> ft.Study:
     """A simulated study with a random audit."""
     judge, human = scores(grid, n_tasks, seed, **kwargs)  # type: ignore[arg-type]
     audited = audit_mask(n_tasks, n_audited, seed + 1)
@@ -49,8 +56,12 @@ def to_long(study: ft.Study) -> pd.DataFrame:
     names = study.grid.factor_names
     for t in range(study.n_tasks):
         for k, config in enumerate(study.grid.configs):
-            line = {"task": f"t{t}", **dict(zip(names, config, strict=True)), "judge": study.judge["judge"][t, k],
-                    "human": study.human[t, k]}
+            line = {
+                "task": f"t{t}",
+                **dict(zip(names, config, strict=True)),
+                "judge": study.judge["judge"][t, k],
+                "human": study.human[t, k],
+            }
             if study.category is not None:
                 line["category"] = study.category[t]
             lines.append(line)

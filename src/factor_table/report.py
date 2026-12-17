@@ -47,11 +47,13 @@ def format_table(table: pd.DataFrame) -> pd.DataFrame:
         one_contrast = r["contrasts"] == 1
         line = {
             "Effect, corrected (band)": _with_interval(r["effect"], r["low"], r["high"])
-            if one_contrast else f"{int(r['contrasts'])} contrasts",
+            if one_contrast
+            else f"{int(r['contrasts'])} contrasts",
             "Test of the row": _p_value(r["p_adj"]),
             "Judge alone": _signed(r["judge_alone"]) if one_contrast else "",
             "Judge's bias (interval)": _with_interval(r["bias"], r["bias_low"], r["bias_high"])
-            if one_contrast else _p_value(r["p_bias"]),
+            if one_contrast
+            else _p_value(r["p_bias"]),
         }
         line.update({header: _percent(r[column]) for column, header in SHARE_HEADERS.items() if column in table})
         if "p_by_cat_adj" in table:

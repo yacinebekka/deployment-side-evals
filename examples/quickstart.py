@@ -13,25 +13,37 @@ import pandas as pd
 import factor_table as ft
 
 # 1. The design: the factors you vary and their levels. Effects read "first level minus second".
-grid = ft.Grid((
-    ft.Factor("model", ("large", "small")),
-    ft.Factor("prompt", ("detailed", "short")),
-))
+grid = ft.Grid(
+    (
+        ft.Factor("model", ("large", "small")),
+        ft.Factor("prompt", ("detailed", "short")),
+    )
+)
 
 # 2. An evaluation run, as a long table: one line per task and configuration, with the judge's score.
 rng = np.random.default_rng(7)
 tasks = [f"task-{i:04d}" for i in range(1000)]
-true_mean = {("large", "detailed"): 0.66, ("large", "short"): 0.64,
-             ("small", "detailed"): 0.60, ("small", "short"): 0.58}
+true_mean = {
+    ("large", "detailed"): 0.66,
+    ("large", "short"): 0.64,
+    ("small", "detailed"): 0.60,
+    ("small", "short"): 0.58,
+}
 difficulty = dict(zip(tasks, rng.normal(0, 0.15, len(tasks)), strict=True))
 lines = []
 for task in tasks:
     for model, prompt in grid.configs:
         quality = true_mean[model, prompt] + difficulty[task] + rng.normal(0, 0.10)
-        leaning = 0.03 if prompt == "detailed" else 0.0          # the judge prefers detailed answers
-        lines.append({"task": task, "model": model, "prompt": prompt,
-                      "judge": 0.8 * quality + leaning + rng.normal(0, 0.05),
-                      "quality": quality})
+        leaning = 0.03 if prompt == "detailed" else 0.0  # the judge prefers detailed answers
+        lines.append(
+            {
+                "task": task,
+                "model": model,
+                "prompt": prompt,
+                "judge": 0.8 * quality + leaning + rng.normal(0, 0.05),
+                "quality": quality,
+            }
+        )
 runs = pd.DataFrame(lines)
 
 # 3. The audit: tasks drawn at random, rated by humans on every configuration.

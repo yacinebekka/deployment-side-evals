@@ -77,7 +77,9 @@ class Study:
         n_tasks = human.shape[0]
         if not isinstance(self.judge, Mapping):
             raise ShapeError("judge must map each judge's name to its scores, such as {'judge': scores}")
-        judges = {name: check.as_score_matrix(f"judge {name!r}", scores, self.grid.K) for name, scores in self.judge.items()}
+        judges = {
+            name: check.as_score_matrix(f"judge {name!r}", scores, self.grid.K) for name, scores in self.judge.items()
+        }
         check.check_judges(judges, human.shape)
         audited = check.as_audit_mask(self.audited, n_tasks)
         check.check_ratings(human, audited)
@@ -86,7 +88,7 @@ class Study:
             check.check_scale(self.scale, human, audited, judges)
         task_ids = None if self.task_ids is None else check.as_task_ids(self.task_ids, n_tasks)
 
-        set_field = object.__setattr__          # the dataclass is frozen: fields are set once, here
+        set_field = object.__setattr__  # the dataclass is frozen: fields are set once, here
         set_field(self, "human", _read_only(human))
         set_field(self, "judge", MappingProxyType({name: _read_only(s) for name, s in judges.items()}))
         set_field(self, "audited", _read_only(audited))
@@ -180,9 +182,14 @@ class Study:
         partial = rated_cells.any(axis=1) & ~rated_cells.all(axis=1)
         if partial.any():
             counts = rated_cells.sum(axis=1)[partial]
-            examples = [f"{t!r} ({c} of {grid.K})" for t, c in zip(tasks[partial][:5].tolist(), counts[:5].tolist(), strict=True)]
-            raise AuditMaskError("an audited task must be rated on every configuration. "
-                                 f"Rated configurations per task: {', '.join(examples)}")
+            examples = [
+                f"{t!r} ({c} of {grid.K})"
+                for t, c in zip(tasks[partial][:5].tolist(), counts[:5].tolist(), strict=True)
+            ]
+            raise AuditMaskError(
+                "an audited task must be rated on every configuration. "
+                f"Rated configurations per task: {', '.join(examples)}"
+            )
         audited = rated_cells.all(axis=1)
 
         labels = None
@@ -190,10 +197,14 @@ class Study:
             per_task = judged.groupby(task_index)[category].nunique(dropna=False)
             mixed = per_task.index[per_task > 1]
             if len(mixed):
-                raise CategoryError(f"the category must be constant within a task. It varies for {check._first(tasks[mixed].tolist())}")
+                raise CategoryError(
+                    f"the category must be constant within a task. It varies for {check._first(tasks[mixed].tolist())}"
+                )
             labels = judged.groupby(task_index)[category].first().sort_index().to_numpy()
 
-        return cls(grid, scores, rating_matrix, audited, category=labels, scale=scale, task_ids=pd.Index(tasks, name=task))
+        return cls(
+            grid, scores, rating_matrix, audited, category=labels, scale=scale, task_ids=pd.Index(tasks, name=task)
+        )
 
 
 def _require_columns(table: str, frame: pd.DataFrame, columns: Sequence[str]) -> None:
@@ -204,8 +215,9 @@ def _require_columns(table: str, frame: pd.DataFrame, columns: Sequence[str]) ->
         raise ShapeError(f"{table} lacks the column(s) {missing}. It has {list(frame.columns)}")
 
 
-def _locate(frame: pd.DataFrame, grid: Grid, task: str, table: str, complete: bool = True
-            ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _locate(
+    frame: pd.DataFrame, grid: Grid, task: str, table: str, complete: bool = True
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The distinct tasks of a long table, and for each line its task position and configuration column.
 
     Checks that task IDs are present, that every level belongs to the grid, that no task repeats a
@@ -221,23 +233,32 @@ def _locate(frame: pd.DataFrame, grid: Grid, task: str, table: str, complete: bo
         values = frame[factor.name]
         unknown = sorted({repr(v) for v in values if v not in position})
         if unknown:
-            raise TaskIdError(f"{table}: column {factor.name!r} holds value(s) {', '.join(unknown[:5])} that are not "
-                              f"levels of the factor ({list(factor.levels)})")
-        stride = int(np.prod(grid.shape[j + 1:]))    # the first factor varies slowest in grid.configs
+            raise TaskIdError(
+                f"{table}: column {factor.name!r} holds value(s) {', '.join(unknown[:5])} that are not "
+                f"levels of the factor ({list(factor.levels)})"
+            )
+        stride = int(np.prod(grid.shape[j + 1 :]))  # the first factor varies slowest in grid.configs
         config_index += stride * values.map(position).to_numpy(dtype=int)
 
     cells = task_index * grid.K + config_index
     unique_cells, counts = np.unique(cells, return_counts=True)
     if (counts > 1).any():
         repeated = sorted({tasks[c // grid.K] for c in unique_cells[counts > 1]}, key=str)
-        raise TaskIdError(f"{table} has several lines for the same task and configuration, for tasks {check._first(repeated)}")
+        raise TaskIdError(
+            f"{table} has several lines for the same task and configuration, for tasks {check._first(repeated)}"
+        )
     if complete:
         per_task = np.bincount(task_index, minlength=len(tasks))
         incomplete = per_task < grid.K
         if incomplete.any():
-            examples = [f"{t!r} ({n} of {grid.K})" for t, n in zip(tasks[incomplete][:5].tolist(), per_task[incomplete][:5].tolist(), strict=True)]
-            raise TaskIdError(f"{table}: every task must cover every configuration of the grid. "
-                              f"Configurations per task: {', '.join(examples)}")
+            examples = [
+                f"{t!r} ({n} of {grid.K})"
+                for t, n in zip(tasks[incomplete][:5].tolist(), per_task[incomplete][:5].tolist(), strict=True)
+            ]
+            raise TaskIdError(
+                f"{table}: every task must cover every configuration of the grid. "
+                f"Configurations per task: {', '.join(examples)}"
+            )
     return np.asarray(tasks, dtype=object), task_index, config_index
 
 

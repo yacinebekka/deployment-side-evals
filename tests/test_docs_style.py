@@ -13,11 +13,16 @@ import pytest
 ROOT = Path(__file__).parents[1]
 PROSE = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "CITATION.cff"]
 
-BRITISH = re.compile(r"\b(centre[sd]?|colour\w*|behaviour\w*|favour\w*|analys(e|ed|ing)|modelling|labelled|"
-                     r"licence|optimis\w*|organis\w*|normalis\w*|standardis\w*|summaris\w*|minimis\w*|maximis\w*|"
-                     r"recognis\w*|catalogue|whilst|programme)\b", re.IGNORECASE)
-VENUES = re.compile(r"\b(TMLR|Transactions on Machine Learning Research|NeurIPS|ICML|ICLR|JMLR|AISTATS|"
-                    r"Journal of Machine Learning Research)\b")
+BRITISH = re.compile(
+    r"\b(centre[sd]?|colour\w*|behaviour\w*|favour\w*|analys(e|ed|ing)|modelling|labelled|"
+    r"licence|optimis\w*|organis\w*|normalis\w*|standardis\w*|summaris\w*|minimis\w*|maximis\w*|"
+    r"recognis\w*|catalogue|whilst|programme)\b",
+    re.IGNORECASE,
+)
+VENUES = re.compile(
+    r"\b(TMLR|Transactions on Machine Learning Research|NeurIPS|ICML|ICLR|JMLR|AISTATS|"
+    r"Journal of Machine Learning Research)\b"
+)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 

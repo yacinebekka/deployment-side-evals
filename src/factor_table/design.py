@@ -124,8 +124,8 @@ def helmert_basis(n_levels: int) -> FloatArray:
     basis = np.zeros((n_levels, n_levels - 1))
     for i in range(1, n_levels):
         column = i - 1
-        basis[:i, column] = 1.0          # the first i levels ...
-        basis[i, column] = -i            # ... against level i
+        basis[:i, column] = 1.0  # the first i levels ...
+        basis[i, column] = -i  # ... against level i
         basis[:, column] /= np.sqrt(i * (i + 1))
     return basis
 

@@ -83,8 +83,9 @@ def test_the_units_of_the_scores_do_not_matter(factor: float) -> None:
     a, b = ft.fit(base, "judge"), ft.fit(scaled, "judge")
     np.testing.assert_allclose(b.average.effect, factor * a.average.effect, rtol=1e-9)
     columns = ["p", "p_bias", "share", "share_judge"]
-    np.testing.assert_allclose(ft.factor_table(b)[columns].to_numpy(float), ft.factor_table(a)[columns].to_numpy(float),
-                               rtol=1e-8)
+    np.testing.assert_allclose(
+        ft.factor_table(b)[columns].to_numpy(float), ft.factor_table(a)[columns].to_numpy(float), rtol=1e-8
+    )
 
 
 def test_a_correlated_judge_reduces_the_variance() -> None:
@@ -146,7 +147,7 @@ def test_full_audit_two_levels_is_a_paired_t_test() -> None:
 def test_full_audit_several_levels_is_hotellings_test() -> None:
     s = _full_audit(SINGLE_THREE, n_tasks=40)
     _, p = ft.f_test(ft.fit(s, "judge").average, [0, 1])
-    differences = s.human[:, :2] - s.human[:, [2]]          # level a - c and b - c, an independent basis
+    differences = s.human[:, :2] - s.human[:, [2]]  # level a - c and b - c, an independent basis
     n, d = differences.shape
     mean, cov = differences.mean(axis=0), np.cov(differences, rowvar=False)
     t_squared = n * mean @ np.linalg.solve(cov, mean)
@@ -172,7 +173,9 @@ def test_the_order_of_the_levels_does_not_change_the_tests() -> None:
     moved = ft.Grid((ft.Factor("model", tuple(model.levels[i] for i in (2, 0, 1))), prompt))
     columns = [THREE_BY_TWO.configs.index(c) for c in moved.configs]
     other = ft.Study(moved, {"judge": s.judge["judge"][:, columns]}, s.human[:, columns], s.audited)
-    a, b = (ft.factor_table(ft.fit(x, "judge"))[["p", "p_bias", "share", "share_judge"]].to_numpy(float) for x in (s, other))
+    a, b = (
+        ft.factor_table(ft.fit(x, "judge"))[["p", "p_bias", "share", "share_judge"]].to_numpy(float) for x in (s, other)
+    )
     np.testing.assert_allclose(a, b, atol=1e-9)
 
 

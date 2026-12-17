@@ -49,7 +49,7 @@ def to_long(study: ft.Study) -> pd.DataFrame:
     names = study.grid.factor_names
     for t in range(study.n_tasks):
         for k, config in enumerate(study.grid.configs):
-            line = {"task": f"t{t}", **dict(zip(names, config)), "judge": study.judge["judge"][t, k],
+            line = {"task": f"t{t}", **dict(zip(names, config, strict=True)), "judge": study.judge["judge"][t, k],
                     "human": study.human[t, k]}
             if study.category is not None:
                 line["category"] = study.category[t]

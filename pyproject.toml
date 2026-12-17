@@ -80,11 +80,13 @@ ignore = [
     "D105",     # magic methods
     "RUF001", "RUF002", "RUF003",   # the paper's notation uses Unicode
     "E501",     # the formatter wraps code. Long URLs and tables in docstrings stay as they are
+    "SIM108",   # an explicit if/else often reads better than a long conditional expression
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN", "D1"]
-"scripts/**" = ["ANN", "D1", "E731", "B023", "SIM"]
+# The simulation script reproduces Appendix B of the paper: kept as published, apart from its imports.
+"scripts/**" = ["ANN", "D1", "E731", "B023", "B905", "SIM", "RUF005", "RUF059"]
 "examples/**" = ["D1"]
 "src/factor_table/_*.py" = ["D1"]
 

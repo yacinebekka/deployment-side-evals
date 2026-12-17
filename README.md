@@ -70,7 +70,7 @@ rng = np.random.default_rng(7)
 tasks = [f"task-{i:04d}" for i in range(1000)]
 true_mean = {("large", "detailed"): 0.66, ("large", "short"): 0.64,
              ("small", "detailed"): 0.60, ("small", "short"): 0.58}
-difficulty = dict(zip(tasks, rng.normal(0, 0.15, len(tasks))))
+difficulty = dict(zip(tasks, rng.normal(0, 0.15, len(tasks)), strict=True))
 lines = []
 for task in tasks:
     for model, prompt in grid.configs:

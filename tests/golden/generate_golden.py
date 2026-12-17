@@ -13,7 +13,7 @@ from pathlib import Path
 import factor_table as ft
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cases import run_all  # noqa: E402
+from cases import run_all
 
 if __name__ == "__main__":
     target = Path(__file__).with_name("v0_3_0.json")

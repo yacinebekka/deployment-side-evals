@@ -180,7 +180,7 @@ class Study:
         partial = rated_cells.any(axis=1) & ~rated_cells.all(axis=1)
         if partial.any():
             counts = rated_cells.sum(axis=1)[partial]
-            examples = [f"{t!r} ({c} of {grid.K})" for t, c in zip(tasks[partial][:5].tolist(), counts[:5].tolist())]
+            examples = [f"{t!r} ({c} of {grid.K})" for t, c in zip(tasks[partial][:5].tolist(), counts[:5].tolist(), strict=True)]
             raise AuditMaskError("an audited task must be rated on every configuration. "
                                  f"Rated configurations per task: {', '.join(examples)}")
         audited = rated_cells.all(axis=1)
@@ -235,7 +235,7 @@ def _locate(frame: pd.DataFrame, grid: Grid, task: str, table: str, complete: bo
         per_task = np.bincount(task_index, minlength=len(tasks))
         incomplete = per_task < grid.K
         if incomplete.any():
-            examples = [f"{t!r} ({n} of {grid.K})" for t, n in zip(tasks[incomplete][:5].tolist(), per_task[incomplete][:5].tolist())]
+            examples = [f"{t!r} ({n} of {grid.K})" for t, n in zip(tasks[incomplete][:5].tolist(), per_task[incomplete][:5].tolist(), strict=True)]
             raise TaskIdError(f"{table}: every task must cover every configuration of the grid. "
                               f"Configurations per task: {', '.join(examples)}")
     return np.asarray(tasks, dtype=object), task_index, config_index

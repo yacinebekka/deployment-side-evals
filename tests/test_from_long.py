@@ -54,7 +54,7 @@ def test_missing_column() -> None:
 
 def test_duplicate_lines() -> None:
     long = _long()
-    with pytest.raises(ft.TaskIdError, match="several lines for the same task and configuration.*'t0'"):
+    with pytest.raises(ft.TaskIdError, match=r"several lines for the same task and configuration.*'t0'"):
         ft.Study.from_long(pd.concat([long, long.iloc[[0]]]), TWO_BY_TWO)
 
 

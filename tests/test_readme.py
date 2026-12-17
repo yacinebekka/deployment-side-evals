@@ -35,7 +35,7 @@ def test_readme_examples_print_what_the_readme_shows() -> None:
             continue
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
-            exec(compile(body, f"README block {i}", "exec"), namespace)  # noqa: S102
+            exec(compile(body, f"README block {i}", "exec"), namespace)
         if i + 1 < len(blocks) and blocks[i + 1][0] == "text":
             assert _clean(printed.getvalue()) == _clean(blocks[i + 1][1]), f"README block {i} prints something else"
             checked += 1

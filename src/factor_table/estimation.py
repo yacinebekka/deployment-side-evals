@@ -122,13 +122,13 @@ def fit_contrasts(study: Study, judge: str, C: FloatArray, rows: Mapping[str, li
 
     # Steps 2 and 3, inside each stratum.
     parts = []
-    for in_stratum, x_audit, z_audit, slope in zip(members, judged_in_audit, rated_in_audit, slopes):
+    for in_stratum, x_audit, z_audit, slope in zip(members, judged_in_audit, rated_in_audit, slopes, strict=True):
         x_rest = judge_contrasts[in_stratum & ~audited]
         parts.append(_estimate_in_stratum(judge_contrasts[in_stratum], x_audit, z_audit, x_rest, slope, scale))
 
     # Step 4: the average over the strata. With one stratum it is the stratum itself.
     average = _pool(parts, judge_alone=judge_contrasts.mean(axis=0))
-    by_category = {} if study.category is None else dict(zip(map(str, labels), parts))
+    by_category = {} if study.category is None else dict(zip(map(str, labels), parts, strict=True))
     return Fit(study.grid, C, dict(rows), average, by_category)
 
 
@@ -196,7 +196,7 @@ def _leave_one_out_slopes(x: list[FloatArray], z: list[FloatArray], rows: Mappin
 
     for columns in rows.values():
         with_all, without_task, raw_squares = [], [], 0.0
-        for x_stratum, z_stratum in zip(x, z):
+        for x_stratum, z_stratum in zip(x, z, strict=True):
             X, Z = x_stratum[:, columns], z_stratum[:, columns]
             n = len(X)
             sum_x, sum_z = X.sum(axis=0), Z.sum(axis=0)

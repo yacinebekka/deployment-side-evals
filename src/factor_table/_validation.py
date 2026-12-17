@@ -104,7 +104,7 @@ def as_categories(category: npt.ArrayLike, n_tasks: int, audited: np.ndarray) ->
         all_names = np.unique(labels)
     except TypeError:
         raise CategoryError("category labels must be of one comparable type, such as all strings") from None
-    audited_in = dict(zip(names.tolist(), counts.tolist()))
+    audited_in = dict(zip(names.tolist(), counts.tolist(), strict=True))
     short = [name for name in all_names.tolist() if audited_in.get(name, 0) < 2]
     if short:
         raise CategoryError(f"each category needs at least two audited tasks. Too few in {_first(short)}")

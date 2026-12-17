@@ -124,10 +124,10 @@ def _dependence_on_category(fit: Fit) -> pd.DataFrame:
             out[row] = {"ss": ss, "p": float("nan")}
             continue
         precisions = [np.linalg.inv(e.V[block]) for e in parts]
-        center = np.linalg.solve(sum(precisions), sum(P @ e.effect[cols] for P, e in zip(precisions, parts)))
+        center = np.linalg.solve(sum(precisions), sum(P @ e.effect[cols] for P, e in zip(precisions, parts, strict=True)))
         statistic = sum(
             (e.n_a - d - 2) / (e.n_a - 1) * (e.effect[cols] - center) @ P @ (e.effect[cols] - center)
-            for P, e in zip(precisions, parts)
+            for P, e in zip(precisions, parts, strict=True)
         )
         out[row] = {"ss": ss, "p": float(stats.chi2.sf(statistic, d * (len(parts) - 1)))}
     return pd.DataFrame.from_dict(out, orient="index")

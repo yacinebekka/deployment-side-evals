@@ -87,7 +87,7 @@ class Grid:
         return list(itertools.product(*(f.levels for f in self.factors)))
 
     @property
-    def K(self) -> int:  # noqa: N802  (the paper's notation)
+    def K(self) -> int:
         """The number of configurations."""
         return int(np.prod(self.shape))
 
